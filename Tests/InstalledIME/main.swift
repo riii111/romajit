@@ -25,7 +25,9 @@ func runTests() {
     check(("nyuu", "入"), ("r", "入r"), ("y", "入ry"), ("o", "入りょ"), ("k", "入りょk"), ("u", "入力"))
     check(("gobyuu", "誤謬"))
     check(("kanji", "感じ"), (" ", "漢字"), ("↓", "幹事"), ("↑", "漢字"))
-    check(("kanjinyuuryoku", "感じ入力"), ("↓←", "感じ入力"), (" ", "漢字入力"))
+    for move in ["←", "↓←"] {
+        check(("kanjinyuuryoku", "感じ入力"), (move, "感じ入力"), (" ", "漢字入力"))
+    }
     exit(0)
 }
 
