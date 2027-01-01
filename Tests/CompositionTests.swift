@@ -115,6 +115,24 @@ func checkComposition() {
     precondition(forms.apply(.hiragana) && forms.text == "さくじょ")
     var formMixed = input("harnexusnosakujo", "harnexusの削除")
     precondition(formMixed.apply(.katakana) && formMixed.text == "harnexusノサクジョ")
+    for keys in ["rebyuu", "rebyu-"] {
+        var review = input(keys, "レビュー")
+        precondition(review.apply(.hiragana) && review.text == "れびゅー")
+        precondition(review.apply(.latin) && review.text == keys)
+        review = input(keys, "レビュー")
+        review.backspace()
+        precondition(review.text == "れびゅ")
+        review.backspace()
+        precondition(review.text == "れ")
+        review.backspace()
+        precondition(review.isEmpty)
+    }
+    var gobyuu = input("gobyuu", "誤謬")
+    precondition(gobyuu.apply(.hiragana) && gobyuu.text == "ごびゅう")
+    let reviewKeys = "CodexdePRworebyuusuru"
+    precondition(Engine.candidates(reviewKeys, isReading: false)?.compactMap(\.first).joined() == "CodexでPRをレビューする")
+    var mixedReview = input(reviewKeys, "CodexでPRをレビューする")
+    precondition(mixedReview.apply(.latin) && mixedReview.text == reviewKeys)
     precondition(!Engine.isTerminalProse("ls -la") && !Engine.isTerminalProse("git --help"))
     precondition(Engine.isTerminalProse("› ") && Engine.isTerminalProse("// "))
     precondition(Engine.isTerminalProse("let s = \""))
@@ -156,7 +174,8 @@ func checkMixedText() {
         ("kyouhaharnexustosabiql", "今日はharnexusとsabiql"),
         ("harnexusnokaihatu", "harnexusの開発"),
         ("sabiqlwotsukatteiru", "sabiqlを使っている"),
-        ("CodexdePRworebyuusuru", "CodexでPR"),
+        ("CodexdePRworebyuusuru", "CodexでPRをレビューする"),
+        ("CodexdePRworebyu-suru", "CodexでPRをレビューする"),
         ("KtordeAPIwojissousuru", "KtorでAPIを実装する"),
         ("AlloyDBnisetsuzokusuru", "AlloyDBに接続する"),
         ("Neovimwohiraku", "Neovimを開く"),
@@ -164,9 +183,22 @@ func checkMixedText() {
         ("useEffectwokesu", "useEffectを消す"),
         ("task-dispatchwoyomu", "task-dispatchを読む")
     ]
-    for (input, expectedPrefix) in samples {
+    for (input, expected) in samples {
         let result = Engine.convert(input)
-        precondition(result.hasPrefix(expectedPrefix), input)
+        precondition(result == expected, input + " -> " + result)
         print(result)
     }
+
+    let resources = URL(fileURLWithPath: Bundle.main.resourcePath!, isDirectory: true)
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try! FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
+    let emptyUserFile = temporary.appendingPathComponent("no-user-dictionary.txt").path
+    defer {
+        precondition(Engine.open(resources.path, userPath: emptyUserFile))
+        try! FileManager.default.removeItem(at: temporary)
+    }
+    try! FileManager.default.createSymbolicLink(at: temporary.appendingPathComponent("meltype.dic"), withDestinationURL: resources.appendingPathComponent("meltype.dic"))
+    try! "xrebyuu\n".write(to: temporary.appendingPathComponent("propernouns.txt"), atomically: true, encoding: .utf8)
+    precondition(Engine.open(temporary.path, userPath: emptyUserFile))
+    precondition(Engine.convert("xrebyuu") == "xrebyuu")
 }

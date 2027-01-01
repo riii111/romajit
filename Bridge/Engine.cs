@@ -30,6 +30,28 @@ internal static class Engine
     private static KanaKanjiConverter converter = null!;
     private static UserProperNouns userWords = null!;
 
+    private static IReadOnlyList<KeyWord> ReadWords(LanguageDetector detector, string raw, out string readingRaw)
+    {
+        readingRaw = raw;
+        var original = detector.ReadWords(raw).Words;
+        if (!raw.Contains("rebyuu", StringComparison.Ordinal)) return original;
+
+        var alternate = raw.Replace("rebyuu", "rebyu-", StringComparison.Ordinal);
+        var words = detector.ReadWords(alternate).Words;
+        var accepted = new StringBuilder(raw);
+        for (int at = raw.IndexOf("rebyuu", StringComparison.Ordinal); at >= 0; at = raw.IndexOf("rebyuu", at + 6, StringComparison.Ordinal))
+        {
+            // Preserve registered English words even when their spelling contains the alias.
+            if (original.Any(w => w.Kind == SpanKind.English && w.Start <= at && w.End >= at + 6 &&
+                (userWords.IsRegistered(raw.AsSpan(w.Start, w.End - w.Start)) ||
+                 lexicon.IsOwn(raw.AsSpan(w.Start, w.End - w.Start).ToString().ToLowerInvariant())))) continue;
+            if (words.Any(w => w.Start == at && w.End == at + 6 && w.Kind == SpanKind.Japanese && w.Surface == "レビュー"))
+                accepted[at + 5] = '-';
+        }
+        readingRaw = accepted.ToString();
+        return readingRaw == raw ? original : readingRaw == alternate ? words : detector.ReadWords(readingRaw).Words;
+    }
+
     [UnmanagedCallersOnly(EntryPoint = "offline_open")]
     public static int Open(IntPtr path, IntPtr userPath)
     {
@@ -56,7 +78,8 @@ internal static class Engine
             var raw = Marshal.PtrToStringUTF8(input)!;
             var output = new StringBuilder();
             int offset = 0;
-            foreach (var w in create!().ReadWords(raw).Words)
+            var detector = create!();
+            foreach (var w in ReadWords(detector, raw, out _))
             {
                 if (w.Start != offset || w.End <= offset) return IntPtr.Zero;
                 output.Append(w.Kind == SpanKind.Japanese && w.Surface.Length > 0 ? w.Surface : raw[w.Start..w.End]);
@@ -119,17 +142,18 @@ internal static class Engine
             var detector = create!();
             var clauses = new List<string[]>();
             var run = new List<KeyWord>();
-            foreach (var w in detector.ReadWords(raw).Words)
+            var words = ReadWords(detector, raw, out var readingRaw);
+            foreach (var w in words)
             {
                 if (w.Kind == SpanKind.Japanese) run.Add(w);
                 else
                 {
-                    AddJapanese(clauses, detector.Romaji, raw, run);
+                    AddJapanese(clauses, detector.Romaji, readingRaw, run);
                     run.Clear();
                     clauses.Add([raw[w.Start..w.End]]);
                 }
             }
-            AddJapanese(clauses, detector.Romaji, raw, run);
+            AddJapanese(clauses, detector.Romaji, readingRaw, run);
             var json = JsonSerializer.Serialize(clauses, CandidateJson.Default.ListStringArray);
             return Marshal.StringToCoTaskMemUTF8(json);
         }
@@ -186,7 +210,7 @@ internal static class Engine
     private static string KanaReading(string raw)
     {
         var detector = create!();
-        var words = detector.ReadWords(raw).Words;
+        var words = ReadWords(detector, raw, out var readingRaw);
         if (words.All(w => w.Kind != SpanKind.Japanese)) return detector.Romaji.ToKana(raw);
         var reading = new StringBuilder();
         for (int i = 0; i < words.Count;)
@@ -200,7 +224,7 @@ internal static class Engine
             }
             while (i < words.Count && words[i].Kind == SpanKind.Japanese) i++;
             var run = words.Skip(start).Take(i - start).ToList();
-            foreach (var unit in ReadRun(detector.Romaji, raw, run)) reading.Append(unit.Text);
+            foreach (var unit in ReadRun(detector.Romaji, readingRaw, run)) reading.Append(unit.Text);
         }
         return reading.ToString();
     }
@@ -212,7 +236,7 @@ internal static class Engine
         {
             var raw = Marshal.PtrToStringUTF8(input)!;
             var detector = create!();
-            var words = detector.ReadWords(raw).Words;
+            var words = ReadWords(detector, raw, out var readingRaw);
             int first = words.Count - 1;
             if (first < 0) return IntPtr.Zero;
             bool japanese = words[first].Kind == SpanKind.Japanese;
@@ -223,7 +247,7 @@ internal static class Engine
             // Unknown Latin words can be classified as Japanese with an empty surface.
             japanese = japanese && (adjusted != 0 || run.Any(w => w.Surface.Length > 0 && w.Surface.Any(c => c > 127)));
             var units = japanese
-                ? ReadRun(detector.Romaji, raw, run).Select(u => new EditUnit(u.RawEnd - u.RawStart, u.Text)).ToList()
+                ? ReadRun(detector.Romaji, readingRaw, run).Select(u => new EditUnit(u.RawEnd - u.RawStart, u.Text)).ToList()
                 : raw[run[0].Start..].Select(c => new EditUnit(1, c.ToString())).ToList();
             var tail = new EditTail(prefix, japanese, units);
             return Marshal.StringToCoTaskMemUTF8(JsonSerializer.Serialize(tail, CandidateJson.Default.EditTail));

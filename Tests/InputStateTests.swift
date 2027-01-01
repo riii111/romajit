@@ -16,6 +16,12 @@ func checkInputState() {
     precondition(confirmed.state.reduce(.enter).effect == .pass)
     precondition(typed("ku", from: partial).composition?.text == "入力")
 
+    for keys in ["CodexdePRworebyuusuru", "CodexdePRworebyu-suru"] {
+        let review = typed(keys)
+        precondition(review.composition?.text == "CodexでPRをレビューする")
+        precondition(review.reduce(.enter).effect == .commit("CodexでPRをレビューする", passKey: false))
+    }
+
     let punctuation = typed("kyouha.")
     let held = punctuation.reduce(.enter)
     precondition(held.effect == .waitForRelease && held.state.composition?.text == "今日は。")
