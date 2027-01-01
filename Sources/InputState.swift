@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+// Modified 2027-01-01 by Romajit contributors
+
+enum InputKey {
+    enum CandidateKey { case space, arrow, shortcut }
+
+    case character(Character)
+    case digit
+    case form(Composition.Form)
+    case choose(CandidateKey, step: Int)
+    case move(Int)
+    case page(Int)
+    case backspace
+    case escape
+    case enter
+    case other
+}
+
+enum InputEffect: Equatable {
+    case pass
+    case consume
+    case mark
+    case present
+    case commit(String, passKey: Bool)
+    case commitThenMark(String)
+    case waitForRelease
+}
+
+enum InputState {
+    case idle
+    case following(Composition.Continuation, afterDigit: Bool)
+    case composing(Composition)
+
+    var composition: Composition? {
+        guard case .composing(let value) = self else { return nil }
+        return value
+    }
+
+    private var editable: Composition {
+        switch self {
+        case .idle: return Composition()
+        case .following(let context, let digit): return Composition(afterDigit: digit, context: context)
+        case .composing(let value): return value
+        }
+    }
+
+    typealias Transition = (state: InputState, effect: InputEffect)
+
+    func reduce(_ key: InputKey) -> Transition {
+        var value = editable
+
+        func finish(_ next: InputState = .idle, passKey: Bool = true) -> Transition {
+            (next, value.isEmpty ? .pass : .commit(value.text, passKey: passKey))
+        }
+
+        switch key {
+        case .character(let ch):
+            let completed = value.append(ch)
+            return (.composing(value), completed.map(InputEffect.commitThenMark) ?? .mark)
+
+        case .digit:
+            value.prepareForDigit()
+            return finish(.following(value.afterNumber, afterDigit: true))
+
+        case .form(let form):
+            guard !value.isEmpty else { return (.idle, .pass) }
+            // A control character must not submit a partially composed prompt.
+            guard value.apply(form) else { return (self, .consume) }
+            return (.composing(value), .mark)
+
+        case .choose(let source, let step):
+            guard !value.isEmpty else { return (.idle, .pass) }
+            let opening = value.selection == nil
+            if opening && !value.startSelection(space: source == .space) {
+                guard source == .space else { return finish() }
+                return finish(.following(value.afterSpace, afterDigit: false))
+            }
+            if !opening || source != .arrow { value.selection?.cycle(step) }
+            return (.composing(value), .present)
+
+        case .move(let step):
+            guard value.selection != nil else { return finish() }
+            value.selection?.move(step)
+            return (.composing(value), .present)
+
+        case .page(let direction):
+            guard value.selection != nil else { return finish() }
+            value.selection?.page(direction)
+            return (.composing(value), .present)
+
+        case .backspace, .escape:
+            guard !value.isEmpty else { return (.idle, .pass) }
+            if case .escape = key {
+                guard value.selection != nil else { return (.idle, .mark) }
+                value.selection = nil
+            } else if value.selection != nil && !value.hasSuffix {
+                value.selection = nil
+            } else {
+                value.backspace()
+            }
+            return (value.isEmpty ? .idle : .composing(value), .mark)
+
+        case .enter:
+            if value.hasSuffix { return (self, .waitForRelease) }
+            return finish(passKey: false)
+
+        case .other:
+            return finish()
+        }
+    }
+}
