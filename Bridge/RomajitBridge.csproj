@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Engine.cs" />
+    <Compile Include="UserProperNouns.cs" />
     <Compile Include="CodeContext.cs" />
     <Compile Include="$(MeltypeDir)/src/Meltype.Core/Libraries/CodeText/CodeText.cs" Link="CodeText.cs" />
     <ProjectReference Include="$(MeltypeDir)/src/Meltype.Engine/Meltype.Engine.csproj" />

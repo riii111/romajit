@@ -28,6 +28,7 @@ internal static class Engine
     private static Func<LanguageDetector>? create;
     private static LanguageLexicon lexicon = null!;
     private static KanaKanjiConverter converter = null!;
+    private static UserProperNouns userWords = null!;
 
     private static IReadOnlyList<KeyWord> ReadWords(LanguageDetector detector, string raw, out string readingRaw)
     {
@@ -41,7 +42,9 @@ internal static class Engine
         for (int at = raw.IndexOf("rebyuu", StringComparison.Ordinal); at >= 0; at = raw.IndexOf("rebyuu", at + 6, StringComparison.Ordinal))
         {
             // Preserve registered English words even when their spelling contains the alias.
-            if (original.Any(w => w.Kind == SpanKind.English && w.Start <= at && w.End >= at + 6 && lexicon.IsOwn(raw.AsSpan(w.Start, w.End - w.Start).ToString().ToLowerInvariant()))) continue;
+            if (original.Any(w => w.Kind == SpanKind.English && w.Start <= at && w.End >= at + 6 &&
+                (userWords.IsRegistered(raw.AsSpan(w.Start, w.End - w.Start)) ||
+                 lexicon.IsOwn(raw.AsSpan(w.Start, w.End - w.Start).ToString().ToLowerInvariant())))) continue;
             if (words.Any(w => w.Start == at && w.End == at + 6 && w.Kind == SpanKind.Japanese && w.Surface == "レビュー"))
                 accepted[at + 5] = '-';
         }
@@ -50,7 +53,7 @@ internal static class Engine
     }
 
     [UnmanagedCallersOnly(EntryPoint = "offline_open")]
-    public static int Open(IntPtr path)
+    public static int Open(IntPtr path, IntPtr userPath)
     {
         try
         {
@@ -59,8 +62,9 @@ internal static class Engine
             var romaji = new RomajiConverter(RomajiTable.CreateStandard());
             lexicon = LanguageLexicon.Load(dictionary, romaji, root);
             converter = new KanaKanjiConverter(dictionary);
+            userWords = UserProperNouns.Load(Marshal.PtrToStringUTF8(userPath)!);
             // LanguageDetector caches the previous input. Never share it across calls.
-            create = () => new LanguageDetector(lexicon, romaji, converter);
+            create = () => new LanguageDetector(lexicon, romaji, converter, userWords);
             return 1;
         }
         catch { return 0; }
@@ -88,7 +92,7 @@ internal static class Engine
 
     private static bool CouldBeEnglish(string raw)
     {
-        if (lexicon.IsOwn(raw)) return true;
+        if (lexicon.IsOwn(raw) || userWords.HasPrefix(raw)) return true;
         var listed = lexicon.Listed;
         var range = listed.All;
         for (int i = 0; i < raw.Length; i++)
