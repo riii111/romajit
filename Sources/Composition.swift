@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Meltype Contributors
-// Modified 2027-01-01 by Romajit contributors
 import Foundation
 
 struct Composition {
