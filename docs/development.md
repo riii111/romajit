@@ -1,6 +1,6 @@
 # 開発
 
-Swift の整形には Xcode 26.3 付属の `swift-format` 6.2.4 と [SwiftFormat](https://github.com/swiftformat/SwiftFormat/releases/tag/0.62.1) 0.62.1 を使います。
+Swift の整形には Xcode 26.3 付属の `swift-format` と [SwiftFormat](https://github.com/swiftformat/SwiftFormat/releases/tag/0.62.1) 0.62.1 を使います。
 `swiftformat` が PATH にある状態で、次のコマンドを実行します。
 
 ```sh
