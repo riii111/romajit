@@ -48,6 +48,8 @@ enum InputState {
 
     func reduce(_ key: InputKey) -> Transition {
         var value = editable
+        let afterOperandSpace = value.pendingOperandSpace
+        value.pendingOperandSpace = false
 
         func finish(_ next: InputState = .idle, passKey: Bool = true) -> Transition {
             (next, value.isEmpty ? .pass : .commit(value.text, passKey: passKey))
@@ -55,7 +57,7 @@ enum InputState {
 
         switch key {
         case .character(let ch):
-            let completed = value.append(ch)
+            let completed = value.append(ch, afterOperandSpace: afterOperandSpace)
             return (.composing(value), completed.map { .commit($0, passKey: false) } ?? .mark)
 
         case .digit:
@@ -78,6 +80,7 @@ enum InputState {
                 return finish(.following(value.afterSpace, afterDigit: false))
             }
             if !opening || source != .arrow { value.selection?.cycle(step) }
+            value.pendingOperandSpace = opening && source == .space && step == 1 && !value.hasSuffix
             return (.composing(value), .present)
 
         case .move(let step):

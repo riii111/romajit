@@ -7,6 +7,7 @@ struct Composition {
     enum Form: Int32 { case hiragana = 6, katakana, halfKana, wideLatin, latin }
     private var form: Form?
     private var formatted: String?
+    private var symbolOverride: Character?
     private var editing: EditTail?
     private var prefix = ""
     private var raw = ""
@@ -42,6 +43,7 @@ struct Composition {
         (context == .list && prefix == "[") || (context == .checkbox && suffix.hasPrefix("]"))
     }
     var selection: Selection?
+    var pendingOperandSpace = false
     private var afterDigit = false
 
     init(afterDigit: Bool = false, context: Continuation = .none) {
@@ -83,6 +85,17 @@ struct Composition {
 
     var text: String {
         if let selection, selection.isSymbol { return selection.text }
+        if let mark = symbolOverride {
+            return String(rendered.dropLast()) + String(mark)
+        }
+        return rendered
+    }
+
+    private var trailingSymbol: Character? {
+        suffix.last ?? (raw.isEmpty ? prefix.last : nil)
+    }
+
+    private var rendered: String {
         if expression { return raw + suffix }
         let value = body
         guard !prefix.isEmpty || !suffix.isEmpty else { return value }
@@ -91,8 +104,12 @@ struct Composition {
     }
 
     mutating func apply(_ target: Form) -> Bool {
+        if let key = trailingSymbol, let mark = Symbols.format(key, as: target) {
+            selection = nil
+            symbolOverride = mark
+            return true
+        }
         guard !raw.isEmpty, !literal else { return false }
-        if selection?.isSymbol == true { return false }
         if target == .latin {
             formatted = raw
         } else {
@@ -128,8 +145,12 @@ struct Composition {
     }
 
     private func symbolSelection(plainSpace: Bool) -> Selection? {
-        guard hasSuffix, !literal, !afterDigit, context != .code,
-              let key = suffix.last ?? prefix.last, let options = Symbols.options(key) else { return nil }
+        guard let key = trailingSymbol, let options = Symbols.options(key) else { return nil }
+        if let symbolOverride {
+            if plainSpace && symbolOverride == key { return nil }
+            return Selection(beforeSymbol: String(text.dropLast()), options: options, current: symbolOverride)
+        }
+        guard !literal, !afterDigit, context != .code else { return nil }
         let single = raw.isEmpty && prefix.count + suffix.count == 1
         if single {
             guard context != .ascii, !markdown || key == "`" else { return nil }
@@ -142,12 +163,12 @@ struct Composition {
     }
 
     mutating func startSelection(space: Bool, reverse: Bool = false) -> Bool {
-        guard !expression else { return false }
+        guard !expression || symbolOverride != nil else { return false }
         if let symbol = symbolSelection(plainSpace: space && !reverse) {
             selection = symbol
             return true
         }
-        guard !raw.isEmpty else { return false }
+        guard symbolOverride == nil, !raw.isEmpty else { return false }
         if let form {
             var copy = self
             guard form == .hiragana || form == .katakana || form == .halfKana,
@@ -164,14 +185,37 @@ struct Composition {
         return true
     }
 
-    // The caller inserts the completed segment and marks the new one in the same key event.
-    mutating func append(_ ch: Character) -> String? {
-        var completed: String?
-        if let selection, selection.isSymbol {
-            self = Composition()
-            _ = append(ch)
-            return selection.text
+    private mutating func restoreSpace(before ch: Character) -> Bool {
+        guard raw.count == 1, prefix.isEmpty, form == nil, editing == nil else { return false }
+        if suffix.isEmpty {
+            // Keep ア！ until a following '=' disambiguates the operator.
+            pendingOperandSpace = ch == "!"
+            guard "+-*/%=<>&|^".contains(ch) else { return false }
+        } else if suffix != "!" || ch != "=" {
+            return false
         }
+
+        selection = nil
+        formatted = nil
+        literal = true
+        word = raw
+        suffix = " " + suffix + String(ch)
+        return true
+    }
+
+    // The caller inserts the completed segment and marks the new one in the same key event.
+    mutating func append(_ ch: Character, afterOperandSpace: Bool = false) -> String? {
+        var completed: String?
+        if symbolOverride != nil || selection?.isSymbol == true {
+            let previous = text
+            let keepASCII = literal || previous == "/"
+            let continuesCode = (context == .code) != (previous.filter { $0 == "`" }.count % 2 == 1)
+            self = Composition(context: continuesCode ? .code : .none)
+            literal = keepASCII
+            _ = append(ch)
+            return previous
+        }
+        if afterOperandSpace && restoreSpace(before: ch) { return nil }
         if inCode && suffix.count < 128 {
             suffix.append(ch)
             return nil
@@ -224,6 +268,7 @@ struct Composition {
     }
 
     mutating func backspace() {
+        symbolOverride = nil
         if !suffix.isEmpty {
             suffix.removeLast()
         } else if !raw.isEmpty {
