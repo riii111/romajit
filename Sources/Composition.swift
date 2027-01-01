@@ -46,7 +46,6 @@ struct Composition {
     private var body: String { selection?.text ?? bodyState.text ?? adjusted ?? word }
     private var expression: Bool { rules.expression }
     private var useJapaneseMarks: Bool { rules.useJapaneseMarks }
-    private var slash: Bool { rules.slash }
 
     var text: String {
         if let selection, selection.isSymbol { return selection.text }
@@ -221,7 +220,7 @@ struct Composition {
     var hasSuffix: Bool { !suffix.isEmpty || (raw.isEmpty && !prefix.isEmpty) }
 
     mutating func prepareForDigit() {
-        if raw.isEmpty && (suffix.isEmpty || slash) { afterDigit = true }
+        if raw.isEmpty && (suffix.isEmpty || rules.slash) { afterDigit = true }
     }
 
     mutating func backspace() {

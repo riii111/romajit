@@ -188,8 +188,8 @@ private func checkSymbols() {
     }
     precondition(type("kanji /").1.composition?.text == "漢字・")
     precondition(type("a ,").1.composition?.text == "ア、")
-    precondition(type("a !").1.composition?.text == "ア！")
     let exclamation = type("a !").1
+    precondition(exclamation.composition?.text == "ア！")
     let inequality = exclamation.reduce(.character("="))
     precondition(inequality.effect == .mark && inequality.state.composition?.text == "a !=")
     let chosen = exclamation.reduce(space).state
