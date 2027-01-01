@@ -38,8 +38,12 @@ final class ChoicePanel: NSPanel {
         position.font = positionFont
         position.textColor = .secondaryLabelColor
         position.alignment = .right
-        let candidateWidth = state.options.map {
-            ("  " + $0 + "  " as NSString).size(withAttributes: [.font: selectedFont]).width
+        let measuringRow = NSTextField(labelWithString: "")
+        measuringRow.font = selectedFont
+        measuringRow.drawsBackground = true
+        let candidateWidth = state.options.map { value in
+            measuringRow.stringValue = "  " + value + "  "
+            return measuringRow.intrinsicContentSize.width
         }.max() ?? 0
         let count = state.options.count
         let positionWidth = ("\(count) / \(count)" as NSString).size(withAttributes: [.font: positionFont]).width
