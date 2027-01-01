@@ -17,6 +17,12 @@ func checkInputState() {
     precondition(confirmed.state.reduce(.enter).effect == .pass)
     precondition(typed("ku", from: partial).composition?.text == "入力")
 
+    for keys in ["CodexdePRworebyuusuru", "CodexdePRworebyu-suru"] {
+        let review = typed(keys)
+        precondition(review.composition?.text == "CodexでPRをレビューする")
+        precondition(review.reduce(.enter).effect == .commit("CodexでPRをレビューする", passKey: false))
+    }
+
     let punctuation = typed("kyouha.")
     let held = punctuation.reduce(.enter)
     precondition(held.effect == .waitForRelease && held.state.composition?.text == "今日は。")
@@ -84,7 +90,8 @@ private func checkSymbols() {
         let state = InputState.idle.reduce(.character(key)).state
         let opened = state.reduce(down)
         guard opened.effect == .present, let marked = opened.state.composition,
-              let choices = marked.selection?.options else { preconditionFailure(String(key)) }
+            let choices = marked.selection?.options
+        else { preconditionFailure(String(key)) }
         precondition(choices.first == state.composition?.text && choices.contains(String(key)))
         precondition(choices.count >= 2 && Set(choices).count == choices.count)
         var current = opened.state
@@ -107,7 +114,8 @@ private func checkSymbols() {
             let wide = half.state.reduce(.form(.wideLatin)).state
             precondition(wide.composition?.text.unicodeScalars.first?.value == UInt32(key.asciiValue!) + 0xFEE0)
             let japanese = wide.reduce(.form(.hiragana)).state
-            precondition(japanese.composition?.text == (choices[0] == String(key) ? wide.composition?.text : choices[0]))
+            precondition(
+                japanese.composition?.text == (choices[0] == String(key) ? wide.composition?.text : choices[0]))
             precondition(japanese.reduce(.form(.katakana)).state.composition?.text == japanese.composition?.text)
             precondition(japanese.reduce(.enter).effect == .waitForRelease)
             precondition(japanese.reduce(.backspace).state.composition == nil)
@@ -115,13 +123,16 @@ private func checkSymbols() {
         if structural { precondition(state.reduce(space).effect == .commit(String(key), passKey: true)) }
         for cancel in [InputKey.escape, .backspace] {
             let restored = first.state.reduce(cancel)
-            precondition(restored.state.composition?.selection == nil && restored.state.composition?.text == choices.first)
+            precondition(
+                restored.state.composition?.selection == nil && restored.state.composition?.text == choices.first)
             precondition(restored.state.reduce(.backspace).state.composition == nil)
         }
     }
 
-    for (key, initial, next, half) in [("/", "・", "／", "/"), (".", "。", "．", "."),
-                                       (",", "、", "，", ","), ("[", "「", "【", "["), ("]", "」", "】", "]")] {
+    for (key, initial, next, half) in [
+        ("/", "・", "／", "/"), (".", "。", "．", "."),
+        (",", "、", "，", ","), ("[", "「", "【", "["), ("]", "」", "】", "]"),
+    ] {
         let state = type(key).1
         precondition(state.composition?.text == initial)
         let picked = state.reduce(space).state
@@ -167,8 +178,10 @@ private func checkSymbols() {
     precondition(division.effect == .mark && division.state.composition?.text == "a /")
     precondition(division.state.reduce(space).effect == .commit("a /", passKey: true))
     precondition(division.state.reduce(.backspace).state.composition?.text == "a ")
-    for edited in [operand.reduce(space), operand.reduce(.page(1)), operand.reduce(.move(-1)),
-                   type("a").1.reduce(down), type("a").1.reduce(reverse), type("a").1.reduce(.choose(.shortcut, step: 1))] {
+    for edited in [
+        operand.reduce(space), operand.reduce(.page(1)), operand.reduce(.move(-1)),
+        type("a").1.reduce(down), type("a").1.reduce(reverse), type("a").1.reduce(.choose(.shortcut, step: 1)),
+    ] {
         let before = edited.state.composition!.text
         let after = edited.state.reduce(.character("/")).state.composition?.text
         precondition(after == before + "・" || after == before + "/")
@@ -185,12 +198,14 @@ private func checkSymbols() {
     precondition(afterChoice.effect == .commit(chosenText, passKey: false))
     precondition(afterChoice.state.composition?.text == "=")
 
-    for keys in ["a / b", "i - e", "e + o", "u * o", "i % j", "a == b", "a != b", "a >= b", "a && b", "a / b / c",
-                 "hello!", "Ktor/", "hello / world", "x / y", "foo[0]", "a/b", "a[0]", "x != y", "1 / 2",
-                 "x = a / b", "3 ./kanji", "a(b)", "https://example.com/a1kanji", "https://example.com/a?b=2",
-                 "https://example.com/", "http://localhost:8080/kanji",
-                 "/tmp/kanji", "/Users/test", "/help", "/1", "./src/main.swift", "../", "~/tmp", "1/2",
-                 "src/kanji", "//", "/*", "`x / y`", "`a 1 / kanji`", "- [ ]", "# ", "> ", "git /"] {
+    for keys in [
+        "a / b", "i - e", "e + o", "u * o", "i % j", "a == b", "a != b", "a >= b", "a && b", "a / b / c",
+        "hello!", "Ktor/", "hello / world", "x / y", "foo[0]", "a/b", "a[0]", "x != y", "1 / 2",
+        "x = a / b", "3 ./kanji", "a(b)", "https://example.com/a1kanji", "https://example.com/a?b=2",
+        "https://example.com/", "http://localhost:8080/kanji",
+        "/tmp/kanji", "/Users/test", "/help", "/1", "./src/main.swift", "../", "~/tmp", "1/2",
+        "src/kanji", "//", "/*", "`x / y`", "`a 1 / kanji`", "- [ ]", "# ", "> ", "git /",
+    ] {
         let (committed, state) = type(keys)
         let remaining = state.composition?.text ?? ""
         precondition(committed + remaining == keys, keys + " -> " + committed + remaining)
@@ -201,9 +216,10 @@ private func checkSymbols() {
 
 func checkKeymap() {
     func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags, _ bare: String? = nil) -> InputKey {
-        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-                                    windowNumber: 0, context: nil, characters: chars,
-                                    charactersIgnoringModifiers: bare ?? chars, isARepeat: false, keyCode: code)!
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+            windowNumber: 0, context: nil, characters: chars,
+            charactersIgnoringModifiers: bare ?? chars, isARepeat: false, keyCode: code)!
         return InputKey(event)
     }
 
@@ -213,7 +229,7 @@ func checkKeymap() {
         (key(38, "\u{a}", .control, "j"), "、"), (key(40, "\u{b}", .control, "k"), "、"),
         (key(37, "\u{c}", .control, "l"), "，"), (key(100, "", .shift), "､"),
         (key(97, "", []), "、"), (key(98, "", []), "、"), (key(100, "", []), ","),
-        (key(101, "", []), "，"), (key(109, "", []), ",")
+        (key(101, "", []), "，"), (key(109, "", []), ","),
     ]
     var sentence = word.reduce(.character(",")).state.reduce(.choose(.space, step: 1)).state
     for (shortcut, mark) in symbolKeys {
@@ -235,7 +251,7 @@ func checkKeymap() {
         (key(100, "", []), "sakujo"),
         (key(100, "", .shift), "ｻｸｼﾞｮ"),
         (key(101, "", []), "ｓａｋｕｊｏ"),
-        (key(109, "", []), "sakujo")
+        (key(109, "", []), "sakujo"),
     ]
     for (shortcut, expected) in shortcuts {
         precondition(InputState.idle.reduce(shortcut).effect == .pass)
@@ -264,19 +280,22 @@ func checkReentrantCommit() {
             session.state = before
             var inserted = ""
             var marked = ""
-            let delivery = session.commit(previous, next: step.state, passKey: passKey, insert: { text in
-                precondition(session.state.composition == nil)
-                inserted += text
-                if callback == .changedField { session.reset() }
-                if callback == .nestedKey {
-                    _ = session.beginEvent()
-                    session.state = session.state.reduce(.character("x")).state
-                }
-            }, permitted: {
-                if inserted.isEmpty { return true }
-                if callback == .changedDuringCheck { session.reset() }
-                return callback != .secure
-            }, mark: { marked += $0 })
+            let delivery = session.commit(
+                previous, next: step.state, passKey: passKey,
+                insert: { text in
+                    precondition(session.state.composition == nil)
+                    inserted += text
+                    if callback == .changedField { session.reset() }
+                    if callback == .nestedKey {
+                        _ = session.beginEvent()
+                        session.state = session.state.reduce(.character("x")).state
+                    }
+                },
+                permitted: {
+                    if inserted.isEmpty { return true }
+                    if callback == .changedDuringCheck { session.reset() }
+                    return callback != .secure
+                }, mark: { marked += $0 })
 
             precondition(inserted == before.composition?.text)
             switch callback {

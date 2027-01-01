@@ -39,9 +39,9 @@ struct SymbolRules {
     }
 
     var markdown: Bool {
-        context == .code || suffix.contains("`") || prefix == "[[" || prefix == "![" ||
-        prefix == "~~" || suffix.contains("](") || suffix.contains("~~") ||
-        (context == .list && prefix == "[") || (context == .checkbox && suffix.hasPrefix("]"))
+        context == .code || suffix.contains("`") || prefix == "[[" || prefix == "![" || prefix == "~~"
+            || suffix.contains("](") || suffix.contains("~~") || (context == .list && prefix == "[")
+            || (context == .checkbox && suffix.hasPrefix("]"))
     }
 
     var japanese: Bool {
@@ -127,7 +127,8 @@ struct SymbolRules {
         let hasExplicitBody: Bool
         if case .automatic = body { hasExplicitBody = false } else { hasExplicitBody = true }
         let boundary = letter && (selectedText != nil || hasExplicitBody || !suffix.isEmpty)
-        return .append(letter: letter, startsPath: letter && slash,
-                       finish: boundary || prefix.count + raw.count + suffix.count >= 128)
+        return .append(
+            letter: letter, startsPath: letter && slash,
+            finish: boundary || prefix.count + raw.count + suffix.count >= 128)
     }
 }
