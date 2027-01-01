@@ -25,7 +25,7 @@ func checkInputState() {
     let boundary = punctuation.reduce(.character("k"))
     precondition(boundary.effect == .commit("今日は。", passKey: false))
     precondition(boundary.state.composition?.text == "k")
-    precondition(typed("[]").reduce(.form(.hiragana)).effect == .consume)
+    precondition(typed("[]").reduce(.form(.hiragana)).state.composition?.text == "「」")
 
     let word = typed("utta")
     let opened = word.reduce(down)
@@ -97,6 +97,18 @@ private func checkSymbols() {
         let structural = "-+*#>|`".contains(key)
         let first = state.reduce(structural ? reverse : space)
         precondition(first.effect == .present)
+        for start in [state, first.state] {
+            let half = start.reduce(.form(.latin))
+            precondition(half.effect == .mark && half.state.composition?.text == String(key))
+            precondition(half.state.composition?.selection == nil)
+            let wide = half.state.reduce(.form(.wideLatin)).state
+            precondition(wide.composition?.text.unicodeScalars.first?.value == UInt32(key.asciiValue!) + 0xFEE0)
+            let japanese = wide.reduce(.form(.hiragana)).state
+            precondition(japanese.composition?.text == (choices[0] == String(key) ? wide.composition?.text : choices[0]))
+            precondition(japanese.reduce(.form(.katakana)).state.composition?.text == japanese.composition?.text)
+            precondition(japanese.reduce(.enter).effect == .waitForRelease)
+            precondition(japanese.reduce(.backspace).state.composition == nil)
+        }
         if structural { precondition(state.reduce(space).effect == .commit(String(key), passKey: true)) }
         for cancel in [InputKey.escape, .backspace] {
             let restored = first.state.reduce(cancel)
@@ -122,7 +134,48 @@ private func checkSymbols() {
     precondition(bracket.state.composition?.text == "「漢字】")
     precondition(bracket.state.composition?.range == NSRange(location: 3, length: 1))
 
-    for keys in ["hello!", "Ktor/", "hello / world", "x / y", "foo[0]", "a/b", "a[0]", "x != y", "1 / 2",
+    let half = bracket.state.reduce(.form(.latin)).state
+    precondition(half.composition?.text == "「漢字]")
+    precondition(half.reduce(.backspace).state.composition?.text == "「漢字")
+    precondition(half.reduce(.character("a")).effect == .commit("「漢字]", passKey: false))
+    precondition(half.reduce(.digit).effect == .commit("「漢字]", passKey: true))
+    let restored = half.reduce(.form(.hiragana)).state
+    precondition(restored.composition?.text == "「漢字」")
+    precondition(restored.reduce(space).state.composition?.text == "「漢字】")
+    let mixed = type("kyouha.,").1.reduce(.form(.latin)).state
+    precondition(mixed.composition?.text == "今日は。,")
+    precondition(mixed.reduce(space).effect == .commit("今日は。,", passKey: true))
+    precondition(mixed.reduce(.form(.hiragana)).state.composition?.text == "今日は。、")
+
+    let explicit = type("a/").1.reduce(.form(.hiragana)).state
+    precondition(explicit.composition?.text == "a・")
+    precondition(explicit.reduce(space).state.composition?.text == "a／")
+    for (key, mark) in zip("/,.[]", "･､｡｢｣") {
+        let kana = type(String(key)).1.reduce(.form(.halfKana)).state
+        precondition(kana.composition?.text == String(mark))
+        let menu = kana.reduce(down)
+        precondition(menu.state.composition?.selection?.choice == String(mark))
+        precondition(menu.state.reduce(.escape).state.composition?.text == String(mark))
+    }
+
+    let operand = type("a ").1
+    precondition(operand.composition?.text == "ア")
+    let division = operand.reduce(.character("/"))
+    precondition(division.effect == .mark && division.state.composition?.text == "a /")
+    precondition(division.state.reduce(space).effect == .commit("a /", passKey: true))
+    precondition(division.state.reduce(.backspace).state.composition?.text == "a ")
+    for edited in [operand.reduce(space), operand.reduce(.page(1)), operand.reduce(.move(-1)),
+                   type("a").1.reduce(down), type("a").1.reduce(reverse), type("a").1.reduce(.choose(.shortcut, step: 1))] {
+        let before = edited.state.composition!.text
+        let after = edited.state.reduce(.character("/")).state.composition?.text
+        precondition(after == before + "・" || after == before + "/")
+    }
+    precondition(type("kanji /").1.composition?.text == "漢字・")
+    precondition(type("a ,").1.composition?.text == "ア、")
+    precondition(type("a !").1.composition?.text == "ア！")
+
+    for keys in ["a / b", "i - e", "e + o", "u * o", "i % j", "a == b", "a != b", "a >= b", "a && b", "a / b / c",
+                 "hello!", "Ktor/", "hello / world", "x / y", "foo[0]", "a/b", "a[0]", "x != y", "1 / 2",
                  "x = a / b", "3 ./kanji", "a(b)", "https://example.com/a1kanji", "https://example.com/a?b=2",
                  "https://example.com/", "http://localhost:8080/kanji",
                  "/tmp/kanji", "/Users/test", "/help", "/1", "./src/main.swift", "../", "~/tmp", "1/2",
@@ -144,6 +197,21 @@ func checkKeymap() {
     }
 
     let word = "sakujo".reduce(InputState.idle) { $0.reduce(.character($1)).state }
+    let symbolKeys: [(InputKey, String)] = [
+        (key(41, ";", .control), ","), (key(39, ":", .control), ","), (key(41, ":", [.control, .shift], ";"), ","),
+        (key(38, "\u{a}", .control, "j"), "、"), (key(40, "\u{b}", .control, "k"), "、"),
+        (key(37, "\u{c}", .control, "l"), "，"), (key(100, "", .shift), "､"),
+        (key(97, "", []), "、"), (key(98, "", []), "、"), (key(100, "", []), ","),
+        (key(101, "", []), "，"), (key(109, "", []), ",")
+    ]
+    var sentence = word.reduce(.character(",")).state.reduce(.choose(.space, step: 1)).state
+    for (shortcut, mark) in symbolKeys {
+        let result = sentence.reduce(shortcut)
+        precondition(result.effect == .mark && result.state.composition?.text == "削除" + mark)
+        precondition(result.state.composition?.selection == nil)
+        sentence = result.state
+    }
+
     let shortcuts: [(InputKey, String)] = [
         (key(38, "\u{a}", .control, "j"), "さくじょ"),
         (key(40, "\u{b}", .control, "k"), "サクジョ"),

@@ -9,9 +9,11 @@ struct Selection {
     private(set) var focus: Int
     let isSymbol: Bool
 
-    init(beforeSymbol: String, options: [String]) {
-        clauses = [[beforeSymbol], options]
-        indices = [0, 0]
+    init(beforeSymbol: String, options: [String], current: Character? = nil) {
+        var choices = options
+        if let current, !choices.contains(String(current)) { choices.insert(String(current), at: 0) }
+        clauses = [[beforeSymbol], choices]
+        indices = [0, current.flatMap { choices.firstIndex(of: String($0)) } ?? 0]
         focus = 1
         isSymbol = true
     }
