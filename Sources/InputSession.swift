@@ -3,6 +3,8 @@
 
 // InputMethodKit can call back synchronously, even for the same client.
 final class InputSession {
+    enum Delivery { case consumed, pass, interrupted }
+
     var state = InputState.idle
     private(set) var revision: UInt = 0
 
@@ -16,16 +18,17 @@ final class InputSession {
         state = .idle
     }
 
-    func commitThenMark(_ previous: String, next: InputState, insert: (String) -> Void,
-                        permitted: () -> Bool, mark: (String) -> Void) -> Bool {
+    func commit(_ text: String, next: InputState, passKey: Bool, insert: (String) -> Void,
+                permitted: () -> Bool, mark: (String) -> Void) -> Delivery {
         let version = revision
         state = .idle
-        insert(previous)
+        guard permitted(), revision == version else { return .interrupted }
+        insert(text)
 
-        // Once the previous text is inserted, never forward this key to a different field.
-        guard revision == version, permitted(), revision == version else { return true }
+        // A digit, Tab or the next marked character must not reach a different input field.
+        guard revision == version, permitted(), revision == version else { return .interrupted }
         state = next
-        mark(next.composition?.text ?? "")
-        return true
+        if let composition = next.composition { mark(composition.text) }
+        return passKey ? .pass : .consumed
     }
 }

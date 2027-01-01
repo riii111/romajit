@@ -80,8 +80,7 @@ final class RomajitInputController: IMKInputController {
 
         if let pending = confirmation {
             if event.keyCode == 36 || event.keyCode == 76 { return true }
-            finishConfirmation(pending.timer)
-            guard owner == nil, stillAllowed(client, at: session.revision) else { return false }
+            guard finishConfirmation(pending.timer) else { return true }
         }
 
         owner = sender as AnyObject
@@ -115,13 +114,7 @@ final class RomajitInputController: IMKInputController {
             session.state = step.state
             return present(client)
         case .commit(let text, let passKey):
-            commit(text, to: client, then: step.state)
-            return !passKey
-        case .commitThenMark(let previous):
-            dismiss()
-            return session.commitThenMark(previous, next: step.state, insert: { text in
-                client.insertText(NSAttributedString(string: text), replacementRange: current)
-            }, permitted: { allowed(client) }, mark: { mark($0, in: client) })
+            return commit(text, to: client, then: step.state, passKey: passKey) != .pass
         case .waitForRelease:
             return waitForRelease(code, client: client)
         }
@@ -158,16 +151,20 @@ final class RomajitInputController: IMKInputController {
         client.setMarkedText(NSAttributedString(string: shown), selectionRange: cursor, replacementRange: current)
     }
 
-    private func finishConfirmation(_ timer: Timer) {
+    @discardableResult
+    private func finishConfirmation(_ timer: Timer) -> Bool {
         timer.invalidate()
-        guard let pending = confirmation, pending.timer === timer else { return }
-        guard let client = owner as? IMKTextInput else { reset(); return }
-        guard stillAllowed(client, at: session.revision) else { return }
+        guard let pending = confirmation, pending.timer === timer else { return false }
+        guard let client = owner as? IMKTextInput else { reset(); return false }
+        guard stillAllowed(client, at: session.revision) else { return false }
 
         let range = client.markedRange()
-        guard confirmation?.timer === timer else { return }
-        guard range == pending.range else { reset(); return }
-        commitComposition(client)
+        guard confirmation?.timer === timer else { return false }
+        guard range == pending.range, let composition = session.state.composition else {
+            reset()
+            return false
+        }
+        return commit(composition.text, to: client, then: .idle, passKey: false) == .consumed
     }
 
     private func present(_ client: IMKTextInput) -> Bool {
@@ -221,23 +218,19 @@ final class RomajitInputController: IMKInputController {
         dismiss()
     }
 
-    private func commit(_ text: String, to client: IMKTextInput, then next: InputState) {
+    private func commit(_ text: String, to client: IMKTextInput, then next: InputState,
+                        passKey: Bool) -> InputSession.Delivery {
         reset()
-        let version = session.revision
-        guard !text.isEmpty, stillAllowed(client, at: version) else { return }
-        client.insertText(NSAttributedString(string: text), replacementRange: current)
-
-        // Do not restore a Markdown or digit context across a synchronous focus change.
-        if case .following = next, version == session.revision {
-            owner = client as AnyObject
-            session.state = next
-        }
+        owner = client as AnyObject
+        return session.commit(text, next: next, passKey: passKey, insert: { value in
+            client.insertText(NSAttributedString(string: value), replacementRange: current)
+        }, permitted: { allowed(client) }, mark: { mark($0, in: client) })
     }
 
     override func commitComposition(_ sender: Any!) {
         guard owner === sender as AnyObject, let client = sender as? IMKTextInput,
               let composition = session.state.composition else { reset(); return }
-        commit(composition.text, to: client, then: .idle)
+        _ = commit(composition.text, to: client, then: .idle, passKey: false)
     }
 
     override func activateServer(_ sender: Any!) {

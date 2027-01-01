@@ -22,7 +22,7 @@ func checkInputState() {
     precondition(held.effect == .waitForRelease && held.state.composition?.text == "今日は。")
     precondition(held.state.reduce(.enter).effect == .waitForRelease)
     let boundary = punctuation.reduce(.character("k"))
-    precondition(boundary.effect == .commitThenMark("今日は。"))
+    precondition(boundary.effect == .commit("今日は。", passKey: false))
     precondition(boundary.state.composition?.text == "k")
     precondition(typed("[]").reduce(.form(.hiragana)).effect == .consume)
 
@@ -89,37 +89,44 @@ func checkKeymap() {
 }
 
 func checkReentrantCommit() {
-    let before = "kyouha.".reduce(InputState.idle) { $0.reduce(.character($1)).state }
-    let step = before.reduce(.character("k"))
-    guard case .commitThenMark(let previous) = step.effect else { preconditionFailure() }
-
     enum Callback { case uninterrupted, changedField, nestedKey, secure, changedDuringCheck }
-    for callback in [Callback.uninterrupted, .changedField, .nestedKey, .secure, .changedDuringCheck] {
-        let session = InputSession()
-        session.state = before
-        var inserted = ""
-        var marked = ""
-        let consumed = session.commitThenMark(previous, next: step.state, insert: { text in
-            precondition(session.state.composition == nil)
-            inserted += text
-            if callback == .changedField { session.reset() }
-            if callback == .nestedKey {
-                _ = session.beginEvent()
-                session.state = session.state.reduce(.character("x")).state
-            }
-        }, permitted: {
-            if callback == .changedDuringCheck { session.reset() }
-            return callback != .secure
-        }, mark: { marked += $0 })
+    let word = "kyouha".reduce(InputState.idle) { $0.reduce(.character($1)).state }
+    let punctuation = word.reduce(.character(".")).state
 
-        precondition(consumed && inserted == "今日は。")
-        switch callback {
-        case .uninterrupted:
-            precondition(marked == "k" && session.state.composition?.text == "k")
-        case .nestedKey:
-            precondition(marked.isEmpty && session.state.composition?.text == "x")
-        case .changedField, .secure, .changedDuringCheck:
-            precondition(marked.isEmpty && session.state.composition == nil)
+    for (before, key) in [(punctuation, InputKey.character("k")), (word, .digit), (word, .other), (word, .enter)] {
+        let step = before.reduce(key)
+        guard case .commit(let previous, let passKey) = step.effect else { preconditionFailure() }
+
+        for callback in [Callback.uninterrupted, .changedField, .nestedKey, .secure, .changedDuringCheck] {
+            let session = InputSession()
+            session.state = before
+            var inserted = ""
+            var marked = ""
+            let delivery = session.commit(previous, next: step.state, passKey: passKey, insert: { text in
+                precondition(session.state.composition == nil)
+                inserted += text
+                if callback == .changedField { session.reset() }
+                if callback == .nestedKey {
+                    _ = session.beginEvent()
+                    session.state = session.state.reduce(.character("x")).state
+                }
+            }, permitted: {
+                if inserted.isEmpty { return true }
+                if callback == .changedDuringCheck { session.reset() }
+                return callback != .secure
+            }, mark: { marked += $0 })
+
+            precondition(inserted == before.composition?.text)
+            switch callback {
+            case .uninterrupted:
+                precondition(delivery == (passKey ? .pass : .consumed))
+                precondition(marked == (step.state.composition?.text ?? ""))
+            case .nestedKey:
+                precondition(delivery == .interrupted && marked.isEmpty && session.state.composition?.text == "x")
+            case .changedField, .secure, .changedDuringCheck:
+                guard case .idle = session.state else { preconditionFailure() }
+                precondition(delivery == .interrupted && marked.isEmpty)
+            }
         }
     }
 }

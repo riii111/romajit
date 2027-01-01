@@ -23,7 +23,6 @@ enum InputEffect: Equatable {
     case mark
     case present
     case commit(String, passKey: Bool)
-    case commitThenMark(String)
     case waitForRelease
 }
 
@@ -57,7 +56,7 @@ enum InputState {
         switch key {
         case .character(let ch):
             let completed = value.append(ch)
-            return (.composing(value), completed.map(InputEffect.commitThenMark) ?? .mark)
+            return (.composing(value), completed.map { .commit($0, passKey: false) } ?? .mark)
 
         case .digit:
             value.prepareForDigit()
