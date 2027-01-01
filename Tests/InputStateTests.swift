@@ -1,6 +1,7 @@
 import AppKit
 
 func checkInputState() {
+    checkSymbolRules()
     checkSymbols()
     let space = InputKey.choose(.space, step: 1)
     let down = InputKey.choose(.arrow, step: 1)
@@ -187,7 +188,15 @@ private func checkSymbols() {
     }
     precondition(type("kanji /").1.composition?.text == "漢字・")
     precondition(type("a ,").1.composition?.text == "ア、")
-    precondition(type("a !").1.composition?.text == "ア！")
+    let exclamation = type("a !").1
+    precondition(exclamation.composition?.text == "ア！")
+    let inequality = exclamation.reduce(.character("="))
+    precondition(inequality.effect == .mark && inequality.state.composition?.text == "a !=")
+    let chosen = exclamation.reduce(space).state
+    let chosenText = chosen.composition!.text
+    let afterChoice = chosen.reduce(.character("="))
+    precondition(afterChoice.effect == .commit(chosenText, passKey: false))
+    precondition(afterChoice.state.composition?.text == "=")
 
     for keys in [
         "a / b", "i - e", "e + o", "u * o", "i % j", "a == b", "a != b", "a >= b", "a && b", "a / b / c",
