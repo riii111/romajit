@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Meltype Contributors
-// Modified 2027-01-01 by Romajit contributors
 int offline_open(const char *path, const char *userPath);
 char *offline_read(const char *input);
 char *offline_candidates(const char *input);
