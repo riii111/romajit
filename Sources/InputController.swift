@@ -18,56 +18,6 @@ final class RomajitInputController: IMKInputController {
         "org.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.warp.Warp-Stable"
     ]
 
-    private func terminalProse(_ client: IMKTextInput) -> Bool {
-        let cursor = client.selectedRange()
-        guard cursor.location != NSNotFound, cursor.location > 0, cursor.length == 0 else { return false }
-        let count = min(cursor.location, 256)
-        let range = NSRange(location: cursor.location - count, length: count)
-        guard let value = client.attributedSubstring(from: range)?.string, value.utf16.count == count else { return false }
-        let line = value.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).last ?? ""
-        // A partial command could look like a chat prompt.
-        guard line.utf16.count < count || count == cursor.location else { return false }
-        return Engine.isTerminalProse(String(line))
-    }
-
-    private func allowed(_ client: IMKTextInput) -> Bool {
-        guard !IsSecureEventInputEnabled(), let app = client.bundleIdentifier(),
-              !app.isEmpty, app != "com.apple.loginwindow", app != "com.apple.SecurityAgent",
-              let front = NSWorkspace.shared.frontmostApplication,
-              app == front.bundleIdentifier else { return false }
-        // Never request Accessibility privileges. Use the upstream check when already trusted.
-        return !AXIsProcessTrusted() || Self.focusedFieldIsSecure(front.processIdentifier) == false
-    }
-
-    private static func focusedFieldIsSecure(_ pid: pid_t) -> Bool? {
-        let application = AXUIElementCreateApplication(pid)
-        // 応答しないアプリからの取得で打鍵を長く止めない。
-        AXUIElementSetMessagingTimeout(application, 0.02)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        let field = value as! AXUIElement
-        AXUIElementSetMessagingTimeout(field, 0.02)
-        var subrole: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(field, kAXSubroleAttribute as CFString, &subrole)
-        if result == .success, let name = subrole as? String {
-            return name == kAXSecureTextFieldSubrole
-        }
-        guard result == .noValue || result == .attributeUnsupported else { return nil }
-        var role: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(field, kAXRoleAttribute as CFString, &role) == .success,
-              let role = role as? String else { return nil }
-        return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) ? false : nil
-    }
-
-    private func stillAllowed(_ client: IMKTextInput, at version: UInt) -> Bool {
-        guard session.revision == version else { return false }
-        let permitted = allowed(client)
-        guard session.revision == version else { return false }
-        if !permitted { reset() }
-        return permitted
-    }
-
     override func recognizedEvents(_ sender: Any!) -> Int {
         Int(NSEvent.EventTypeMask.keyDown.rawValue)
     }
@@ -231,6 +181,56 @@ final class RomajitInputController: IMKInputController {
         guard owner === sender as AnyObject, let client = sender as? IMKTextInput,
               let composition = session.state.composition else { reset(); return }
         _ = commit(composition.text, to: client, then: .idle, passKey: false)
+    }
+
+    private func terminalProse(_ client: IMKTextInput) -> Bool {
+        let cursor = client.selectedRange()
+        guard cursor.location != NSNotFound, cursor.location > 0, cursor.length == 0 else { return false }
+        let count = min(cursor.location, 256)
+        let range = NSRange(location: cursor.location - count, length: count)
+        guard let value = client.attributedSubstring(from: range)?.string, value.utf16.count == count else { return false }
+        let line = value.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).last ?? ""
+        // A partial command could look like a chat prompt.
+        guard line.utf16.count < count || count == cursor.location else { return false }
+        return Engine.isTerminalProse(String(line))
+    }
+
+    private func allowed(_ client: IMKTextInput) -> Bool {
+        guard !IsSecureEventInputEnabled(), let app = client.bundleIdentifier(),
+              !app.isEmpty, app != "com.apple.loginwindow", app != "com.apple.SecurityAgent",
+              let front = NSWorkspace.shared.frontmostApplication,
+              app == front.bundleIdentifier else { return false }
+        // Never request Accessibility privileges. Use the upstream check when already trusted.
+        return !AXIsProcessTrusted() || Self.focusedFieldIsSecure(front.processIdentifier) == false
+    }
+
+    private static func focusedFieldIsSecure(_ pid: pid_t) -> Bool? {
+        let application = AXUIElementCreateApplication(pid)
+        // 応答しないアプリからの取得で打鍵を長く止めない。
+        AXUIElementSetMessagingTimeout(application, 0.02)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        let field = value as! AXUIElement
+        AXUIElementSetMessagingTimeout(field, 0.02)
+        var subrole: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(field, kAXSubroleAttribute as CFString, &subrole)
+        if result == .success, let name = subrole as? String {
+            return name == kAXSecureTextFieldSubrole
+        }
+        guard result == .noValue || result == .attributeUnsupported else { return nil }
+        var role: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(field, kAXRoleAttribute as CFString, &role) == .success,
+              let role = role as? String else { return nil }
+        return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) ? false : nil
+    }
+
+    private func stillAllowed(_ client: IMKTextInput, at version: UInt) -> Bool {
+        guard session.revision == version else { return false }
+        let permitted = allowed(client)
+        guard session.revision == version else { return false }
+        if !permitted { reset() }
+        return permitted
     }
 
     override func activateServer(_ sender: Any!) {
