@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+// Modified 2027-01-01 by Romajit contributors
+import Foundation
+
+func checkComposition() {
+    func input(_ keys: String, _ expected: String) -> Composition {
+        var state = Composition()
+        var committed = ""
+        for ch in keys { committed += state.append(ch) ?? "" }
+        precondition(committed + state.text == expected && !state.isEmpty)
+        return state
+    }
+    for (keys, expected) in [("kyouha.", "今日は。"), ("kyouha,!?~:;", "今日は、！？〜：；"),
+                             ("[kanji]", "「感じ」"), ("(kinou)", "（昨日）"),
+                             ("hello!", "hello!"), ("array[i]", "array[i]"),
+                             ("hello=kyouha.", "hello=kyouha."), ("+kyouha", "+kyouha"),
+                             ("hello,kyouha.", "hello,kyouha."), ("foo;kyouha.", "foo;kyouha."),
+                             ("https://example.com/a", "https://example.com/a"),
+                             ("kyouhaharnexus.", "今日はharnexus。"), ("[]", "「」"),
+                             ("[hello]", "[hello]"), ("array[]", "array[]"),
+                             ("kyouha.`kanji`kinou.", "今日は。`kanji`昨日。"),
+                             ("`kyouha`", "`kyouha`"), ("```rust", "```rust"), ("![]()", "![]()"),
+                             ("[[kanji]]", "[[感じ]]"), ("[kanji](url)", "[感じ](url)"),
+                             ("~~kanji~~", "~~感じ~~"), ("!=", "!="), ("~/", "~/"), (".env", ".env"), (".kyouha", "。今日は")] {
+        _ = input(keys, expected)
+    }
+    for (key, mark) in zip(",.[]!?()~:;", "、。「」！？（）〜：；") {
+        var single = input(String(key), String(mark))
+        precondition(single.hasSuffix)
+        single.backspace()
+        precondition(single.isEmpty)
+    }
+    var typing = Composition()
+    let frames = ["入", "入r", "入ry", "入りょ", "入りょk", "入力", "入力c", "入力ch", "入力ちゅ", "入力中"]
+    for (index, key) in "nyuuryokuchuu".enumerated() {
+        _ = typing.append(key)
+        if index >= 3 { precondition(typing.text == frames[index - 3]) }
+    }
+    typing.backspace()
+    precondition(typing.text == "にゅうりょくちゅ")
+    for (raw, first, next) in [("utta", "売った", "打った"), ("itta", "言った", "行った"),
+                               ("katta", "買った", "勝った"), ("kitte", "切って", "切手")] {
+        var state = input(raw, first)
+        precondition(state.startSelection(space: true))
+        precondition(state.selection?.choice == first)
+        state.selection?.cycle(1)
+        precondition(state.text == next)
+    }
+    var edit = input("sakujo", "削除")
+    edit.backspace()
+    precondition(edit.text == "さく" && edit.startSelection(space: true))
+    edit.selection?.cycle(1)
+    precondition(edit.text == "咲く")
+    edit.selection = nil
+    for key in "jo" { _ = edit.append(key) }
+    precondition(edit.text == "削除")
+    for expected in ["さく", "さ", ""] {
+        edit.backspace()
+        precondition(edit.text == expected)
+    }
+    var mixedEdit = input("harnexusnosakujo", "harnexusの削除")
+    for expected in ["harnexusのさく", "harnexusのさ", "harnexusの", "harnexus", "harnexu"] {
+        mixedEdit.backspace()
+        precondition(mixedEdit.text == expected)
+    }
+    var doubled = input("utta", "売った")
+    doubled.backspace()
+    precondition(doubled.text == "うっ")
+    doubled.backspace()
+    precondition(doubled.text == "う")
+    for key in ["monitor", "dinner", "garageband", "harnexus", "sabiql", "Neovim", "useEffect", "task-dispatch"] {
+        var english = Composition()
+        for (index, ch) in key.enumerated() {
+            _ = english.append(ch)
+            precondition(english.text == convert(String(key.prefix(index + 1))))
+        }
+        precondition(english.text == key)
+        for removed in 1...key.count {
+            english.backspace()
+            precondition(english.text == String(key.dropLast(removed)))
+        }
+    }
+    var compound = input("nihongo", "日本語")
+    for key in "nyuuryoku" {
+        _ = compound.append(key)
+        precondition(compound.text.hasPrefix("日本語"))
+    }
+    precondition(compound.text == "日本語入力")
+    for (keys, expected) in [("nyuuryo.", "入りょ。"), ("[nyuuryo]", "「入りょ」"),
+                             ("nyuuryo,kyouha.", "入りょ、今日は。"), ("monitor.", "monitor.")] {
+        _ = input(keys, expected)
+    }
+    var partial = input("nyuuryo", "入りょ")
+    precondition(partial.startSelection(space: true) && partial.text == "入りょ")
+    precondition(partial.selection?.range == NSRange(location: 0, length: 3))
+    partial.selection?.cycle(-1)
+    precondition(partial.text == "nyuuryo")
+    partial.selection?.cycle(1)
+    partial.selection?.cycle(1)
+    precondition(partial.text != "入りょ" && partial.text != "nyuuryo")
+    partial.selection = nil
+    precondition(partial.text == "入りょ")
+    _ = partial.append("k")
+    _ = partial.append("u")
+    precondition(partial.text == "入力")
+    var forms = input("sakujo", "削除")
+    for (target, expected) in [(Composition.Form.hiragana, "さくじょ"), (.katakana, "サクジョ"),
+                               (.halfKana, "ｻｸｼﾞｮ"), (.wideLatin, "ｓａｋｕｊｏ"), (.latin, "sakujo")] {
+        precondition(forms.apply(target) && forms.text == expected)
+    }
+    precondition(forms.apply(.katakana) && forms.startSelection(space: true))
+    forms.selection?.cycle(1)
+    precondition(forms.text == "削除")
+    precondition(forms.apply(.hiragana) && forms.text == "さくじょ")
+    var formMixed = input("harnexusnosakujo", "harnexusの削除")
+    precondition(formMixed.apply(.katakana) && formMixed.text == "harnexusノサクジョ")
+    var box = Composition(context: input("-", "-").afterSpace)
+    _ = box.append("[")
+    precondition(box.text == "[")
+    box = Composition(context: box.afterSpace)
+    _ = box.append("]")
+    precondition(box.text == "]")
+    precondition(offline_terminal_prose("ls -la") == 0 && offline_terminal_prose("git --help") == 0)
+    precondition(offline_terminal_prose("› ") == 1 && offline_terminal_prose("// ") == 1)
+    precondition(offline_terminal_prose("let s = \"") == 1)
+    var index = Composition(afterDigit: true)
+    precondition(index.append("]") == nil && index.text == "]")
+    var picked = input("[kanji", "「感じ")
+    precondition(picked.startSelection(space: true))
+    picked.selection?.cycle(1)
+    precondition(picked.range == NSRange(location: 1, length: 2))
+    precondition(picked.append("]") == nil && picked.text == "「漢字」")
+    picked.backspace()
+    precondition(picked.text == "「漢字")
+}
+
+func checkCandidates() {
+    guard var single = Selection("kanji", preview: convert("kanji")),
+          single.choice == "感じ", var yesterday = Selection("kinou", preview: convert("kinou")), yesterday.text == "昨日", Selection("hello", preview: convert("hello")) == nil,
+          var mixed = Selection("kyouhaharnexusnokanji", preview: convert("kyouhaharnexusnokanji")) else { exit(2) }
+    yesterday.cycle(1)
+    guard yesterday.text == "機能" else { exit(7) }
+    single.cycle(1)
+    guard single.text == "漢字" else { exit(3) }
+    single.cycle(-1)
+    guard single.text == "感じ" else { exit(4) }
+    mixed.cycle(1)
+    mixed.cycle(1)
+    let corrected = mixed.text
+    mixed.move(-1)
+    mixed.move(-1)
+    guard mixed.choice == "今日は", corrected == "今日はharnexusの漢字" else { exit(5) }
+    mixed.move(1)
+    mixed.move(1)
+    guard mixed.choice == "漢字", mixed.text == corrected else { exit(6) }
+    print("感じ → 漢字 /", corrected)
+}
+
+func checkMixedText() {
+    let samples = [
+        ("kyouha", "今日は"),
+        ("kyouhaharnexus", "今日はharnexus"),
+        ("kyouhaharnexustosabiql", "今日はharnexusとsabiql"),
+        ("harnexusnokaihatu", "harnexusの開発"),
+        ("sabiqlwotsukatteiru", "sabiqlを使っている"),
+        ("CodexdePRworebyuusuru", "CodexでPR"),
+        ("KtordeAPIwojissousuru", "KtorでAPIを実装する"),
+        ("AlloyDBnisetsuzokusuru", "AlloyDBに接続する"),
+        ("Neovimwohiraku", "Neovimを開く"),
+        ("OpenTelemetrywotamesu", "OpenTelemetryを試す"),
+        ("useEffectwokesu", "useEffectを消す"),
+        ("task-dispatchwoyomu", "task-dispatchを読む")
+    ]
+    for (input, expectedPrefix) in samples {
+        let result = convert(input)
+        precondition(result.hasPrefix(expectedPrefix), input)
+        print(result)
+    }
+}

@@ -1,0 +1,5 @@
+/* システム設定の入力ソースの一覧に出す名前 (無いと内部の ID がそのまま出る) */
+"CFBundleName" = "Romajit";
+"CFBundleDisplayName" = "Romajit";
+"io.github.riii111.inputmethod.Romajit" = "Romajit";
+"io.github.riii111.inputmethod.Romajit.Japanese" = "Romajit";

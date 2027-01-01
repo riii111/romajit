@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Engine.cs" />
+    <Compile Include="CodeContext.cs" />
+    <Compile Include="$(MeltypeDir)/src/Meltype.Core/Libraries/CodeText/CodeText.cs" Link="CodeText.cs" />
+    <ProjectReference Include="$(MeltypeDir)/src/Meltype.Engine/Meltype.Engine.csproj" />
+  </ItemGroup>
+</Project>
