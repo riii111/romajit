@@ -11,18 +11,20 @@ func checkComposition() {
         precondition(committed + state.text == expected && !state.isEmpty)
         return state
     }
-    for (keys, expected) in [("kyouha.", "今日は。"), ("kyouha,!?~:;", "今日は、！？〜：；"),
-                             ("[kanji]", "「感じ」"), ("(kinou)", "（昨日）"),
-                             ("array[i]", "array[i]"),
-                             ("hello=kyouha.", "hello=kyouha."), ("+kyouha", "+kyouha"),
-                             ("hello,kyouha.", "hello,kyouha."), ("foo;kyouha.", "foo;kyouha."),
-                             ("https://example.com/a", "https://example.com/a"),
-                             ("kyouhaharnexus.", "今日はharnexus。"), ("[]", "「」"),
-                             ("[hello]", "[hello]"), ("array[]", "array[]"),
-                             ("kyouha.`kanji`kinou.", "今日は。`kanji`昨日。"),
-                             ("`kyouha`", "`kyouha`"), ("```rust", "```rust"), ("![]()", "![]()"),
-                             ("[[kanji]]", "[[感じ]]"), ("[kanji](url)", "[感じ](url)"),
-                             ("~~kanji~~", "~~感じ~~"), ("!=", "!="), ("~/", "~/"), (".env", ".env"), (".kyouha", "。今日は")] {
+    for (keys, expected) in [
+        ("kyouha.", "今日は。"), ("kyouha,!?~:;", "今日は、！？〜：；"),
+        ("[kanji]", "「感じ」"), ("(kinou)", "（昨日）"),
+        ("array[i]", "array[i]"),
+        ("hello=kyouha.", "hello=kyouha."), ("+kyouha", "+kyouha"),
+        ("hello,kyouha.", "hello,kyouha."), ("foo;kyouha.", "foo;kyouha."),
+        ("https://example.com/a", "https://example.com/a"),
+        ("kyouhaharnexus.", "今日はharnexus。"), ("[]", "「」"),
+        ("[hello]", "[hello]"), ("array[]", "array[]"),
+        ("kyouha.`kanji`kinou.", "今日は。`kanji`昨日。"),
+        ("`kyouha`", "`kyouha`"), ("```rust", "```rust"), ("![]()", "![]()"),
+        ("[[kanji]]", "[[感じ]]"), ("[kanji](url)", "[感じ](url)"),
+        ("~~kanji~~", "~~感じ~~"), ("!=", "!="), ("~/", "~/"), (".env", ".env"), (".kyouha", "。今日は"),
+    ] {
         _ = input(keys, expected)
     }
     for (key, mark) in zip(",.[]!?()~:;", "、。「」！？（）〜：；") {
@@ -39,8 +41,10 @@ func checkComposition() {
     }
     typing.backspace()
     precondition(typing.text == "にゅうりょくちゅ")
-    for (raw, first, next) in [("utta", "売った", "打った"), ("itta", "言った", "行った"),
-                               ("katta", "買った", "勝った"), ("kitte", "切って", "切手")] {
+    for (raw, first, next) in [
+        ("utta", "売った", "打った"), ("itta", "言った", "行った"),
+        ("katta", "買った", "勝った"), ("kitte", "切って", "切手"),
+    ] {
         var state = input(raw, first)
         precondition(state.startSelection(space: true))
         precondition(state.selection?.choice == first)
@@ -87,8 +91,10 @@ func checkComposition() {
         precondition(compound.text.hasPrefix("日本語"))
     }
     precondition(compound.text == "日本語入力")
-    for (keys, expected) in [("nyuuryo.", "入りょ。"), ("[nyuuryo]", "「入りょ」"),
-                             ("nyuuryo,kyouha.", "入りょ、今日は。"), ("monitor.", "monitor.")] {
+    for (keys, expected) in [
+        ("nyuuryo.", "入りょ。"), ("[nyuuryo]", "「入りょ」"),
+        ("nyuuryo,kyouha.", "入りょ、今日は。"), ("monitor.", "monitor."),
+    ] {
         _ = input(keys, expected)
     }
     var partial = input("nyuuryo", "入りょ")
@@ -105,8 +111,10 @@ func checkComposition() {
     _ = partial.append("u")
     precondition(partial.text == "入力")
     var forms = input("sakujo", "削除")
-    for (target, expected) in [(Composition.Form.hiragana, "さくじょ"), (.katakana, "サクジョ"),
-                               (.halfKana, "ｻｸｼﾞｮ"), (.wideLatin, "ｓａｋｕｊｏ"), (.latin, "sakujo")] {
+    for (target, expected) in [
+        (Composition.Form.hiragana, "さくじょ"), (.katakana, "サクジョ"),
+        (.halfKana, "ｻｸｼﾞｮ"), (.wideLatin, "ｓａｋｕｊｏ"), (.latin, "sakujo"),
+    ] {
         precondition(forms.apply(target) && forms.text == expected)
     }
     precondition(forms.apply(.katakana) && forms.startSelection(space: true))
@@ -147,8 +155,10 @@ func checkComposition() {
 
 func checkCandidates() {
     guard var single = Selection("kanji", preview: Engine.convert("kanji")),
-          single.choice == "感じ", var yesterday = Selection("kinou", preview: Engine.convert("kinou")), yesterday.text == "昨日", Selection("hello", preview: Engine.convert("hello")) == nil,
-          var mixed = Selection("kyouhaharnexusnokanji", preview: Engine.convert("kyouhaharnexusnokanji")) else { exit(2) }
+        single.choice == "感じ", var yesterday = Selection("kinou", preview: Engine.convert("kinou")),
+        yesterday.text == "昨日", Selection("hello", preview: Engine.convert("hello")) == nil,
+        var mixed = Selection("kyouhaharnexusnokanji", preview: Engine.convert("kyouhaharnexusnokanji"))
+    else { exit(2) }
     yesterday.cycle(1)
     guard yesterday.text == "機能" else { exit(7) }
     single.cycle(1)
@@ -181,7 +191,7 @@ func checkMixedText() {
         ("Neovimwohiraku", "Neovimを開く"),
         ("OpenTelemetrywotamesu", "OpenTelemetryを試す"),
         ("useEffectwokesu", "useEffectを消す"),
-        ("task-dispatchwoyomu", "task-dispatchを読む")
+        ("task-dispatchwoyomu", "task-dispatchを読む"),
     ]
     for (input, expected) in samples {
         let result = Engine.convert(input)
@@ -197,7 +207,9 @@ func checkMixedText() {
         precondition(Engine.open(resources.path, userPath: emptyUserFile))
         try! FileManager.default.removeItem(at: temporary)
     }
-    try! FileManager.default.createSymbolicLink(at: temporary.appendingPathComponent("meltype.dic"), withDestinationURL: resources.appendingPathComponent("meltype.dic"))
+    try! FileManager.default.createSymbolicLink(
+        at: temporary.appendingPathComponent("meltype.dic"),
+        withDestinationURL: resources.appendingPathComponent("meltype.dic"))
     try! "xrebyuu\n".write(to: temporary.appendingPathComponent("propernouns.txt"), atomically: true, encoding: .utf8)
     precondition(Engine.open(temporary.path, userPath: emptyUserFile))
     precondition(Engine.convert("xrebyuu") == "xrebyuu")

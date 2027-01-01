@@ -16,7 +16,11 @@ final class ChoicePanel: NSPanel {
 
     func show(_ state: Selection, at rect: NSRect) {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: rect.minX, y: rect.midY)) }),
-              rect.height > 0 else { orderOut(nil); return }
+            rect.height > 0
+        else {
+            orderOut(nil)
+            return
+        }
         let bounds = screen.visibleFrame
         let first = state.index / Selection.pageSize * Selection.pageSize
         let rows = state.options[first...].prefix(Selection.pageSize).enumerated().map { offset, value in
@@ -39,8 +43,10 @@ final class ChoicePanel: NSPanel {
             view.addSubview(row)
         }
         contentView = view
-        setFrame(NSRect(x: x, y: y >= bounds.minY ? y : min(rect.maxY + 3, bounds.maxY - height),
-                        width: width, height: height), display: true)
+        setFrame(
+            NSRect(
+                x: x, y: y >= bounds.minY ? y : min(rect.maxY + 3, bounds.maxY - height),
+                width: width, height: height), display: true)
         orderFrontRegardless()
     }
 }

@@ -15,7 +15,9 @@ if CommandLine.arguments.contains("--check") {
     checkReentrantCommit()
     exit(0)
 }
+
 guard Engine.open(path) else { exit(1) }
 guard let id = Bundle.main.bundleIdentifier,
-      let server = IMKServer(name: id + "_Connection", bundleIdentifier: id) else { exit(1) }
+    let server = IMKServer(name: id + "_Connection", bundleIdentifier: id)
+else { exit(1) }
 withExtendedLifetime(server) { NSApplication.shared.run() }

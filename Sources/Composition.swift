@@ -4,7 +4,11 @@
 import Foundation
 
 struct Composition {
-    enum Form: Int32 { case hiragana = 6, katakana, halfKana, wideLatin, latin }
+    enum Form: Int32 {
+        case hiragana = 6
+        case katakana, halfKana, wideLatin, latin
+    }
+
     private var form: Form?
     private var formatted: String?
     private var symbolOverride: Character?
@@ -38,10 +42,11 @@ struct Composition {
     }
 
     private var markdown: Bool {
-        context == .code || suffix.contains("`") || prefix == "[[" || prefix == "![" ||
-        prefix == "~~" || suffix.contains("](") || suffix.contains("~~") ||
-        (context == .list && prefix == "[") || (context == .checkbox && suffix.hasPrefix("]"))
+        context == .code || suffix.contains("`") || prefix == "[[" || prefix == "![" || prefix == "~~"
+            || suffix.contains("](") || suffix.contains("~~") || (context == .list && prefix == "[")
+            || (context == .checkbox && suffix.hasPrefix("]"))
     }
+
     var selection: Selection?
     var pendingOperandSpace = false
     private var afterDigit = false
@@ -114,7 +119,9 @@ struct Composition {
             formatted = raw
         } else {
             let tail = target != .wideLatin && editing?.japanese == true ? editing : nil
-            guard let output = Engine.format(tail?.reading ?? raw, as: target, isReading: tail != nil) else { return false }
+            guard let output = Engine.format(tail?.reading ?? raw, as: target, isReading: tail != nil) else {
+                return false
+            }
             formatted = (tail?.prefix ?? "") + output
         }
         selection = nil
@@ -172,15 +179,17 @@ struct Composition {
         if let form {
             var copy = self
             guard form == .hiragana || form == .katakana || form == .halfKana,
-                  copy.apply(.hiragana), let kana = copy.formatted,
-                  !kana.unicodeScalars.contains(where: { $0.isASCII }),
-                  let state = Selection(raw, preview: kana, kanaPrefix: "") else { return false }
+                copy.apply(.hiragana), let kana = copy.formatted,
+                !kana.unicodeScalars.contains(where: { $0.isASCII }),
+                let state = Selection(raw, preview: kana, kanaPrefix: "")
+            else { return false }
             selection = state
             return true
         }
         guard !literal, editing?.japanese != false,
-              let state = Selection(raw, preview: word, adjusted: adjusted, kanaPrefix: editing?.prefix),
-              !space || NSMaxRange(state.range) == body.utf16.count else { return false }
+            let state = Selection(raw, preview: word, adjusted: adjusted, kanaPrefix: editing?.prefix),
+            !space || NSMaxRange(state.range) == body.utf16.count
+        else { return false }
         selection = state
         return true
     }
@@ -247,7 +256,10 @@ struct Composition {
             completed = text
             self = Composition(context: next)
             literal = keepASCII
-            if inCode { suffix.append(ch); return completed }
+            if inCode {
+                suffix.append(ch)
+                return completed
+            }
         }
         if letter {
             afterDigit = false
@@ -285,7 +297,10 @@ struct Composition {
             }
         } else if !prefix.isEmpty {
             prefix.removeLast()
-            if prefix == "!" || prefix == "~" { suffix = prefix; prefix = "" }
+            if prefix == "!" || prefix == "~" {
+                suffix = prefix
+                prefix = ""
+            }
         }
         if isEmpty { self = Composition() }
     }
