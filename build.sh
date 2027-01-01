@@ -1,6 +1,4 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2027 Romajit contributors
 set -euo pipefail
 cd "$(dirname "$0")"
 

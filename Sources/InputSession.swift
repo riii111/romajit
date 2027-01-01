@@ -1,6 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2027 Romajit contributors
-
 // InputMethodKit can call back synchronously, even for the same client.
 final class InputSession {
     enum Delivery { case consumed, pass, interrupted }
