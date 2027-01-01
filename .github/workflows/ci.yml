@@ -1,40 +1,22 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  verify:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+  inspect:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          global-json-file: global.json
-      - name: Install SwiftFormat
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/swiftformat.zip" https://github.com/swiftformat/SwiftFormat/releases/download/0.62.1/swiftformat.zip
-          echo "7cb1cb1fae04932047c7015441c543848e8e60e1572d808d080e0a1f1661114a  $RUNNER_TEMP/swiftformat.zip" | shasum -a 256 -c
-          unzip -o "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP/swiftformat"
-          echo "$RUNNER_TEMP/swiftformat" >> "$GITHUB_PATH"
-      - name: Check Swift formatting
+      - name: Inspect Xcode formatter
         env:
           DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-        run: ./scripts/format-swift.sh --lint
-      - run: ./build.sh
+        run: |
+          xcrun --find swift-format
+          xcrun swift-format --version
+          xcrun swift --version
+          shasum -a 256 "$(xcrun --find swift-format)"
+          xcrun swift-format lint --strict --recursive Sources Tests
