@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
-// Modified 2027-01-01 by Romajit contributors
+// Modified 2027-01-01 and 2027-01-02 by Romajit contributors
 import AppKit
 
 extension InputKey {
@@ -49,7 +49,8 @@ extension InputKey {
         case (_, 116), (_, 121): self = .page(code == 121 ? 1 : -1)
         case (_, 49): self = .choose(.space, step: flags == .shift ? -1 : 1)
         case (_, 125), (_, 126): self = .choose(.arrow, step: code == 126 ? -1 : 1)
-        case (_, 123), (_, 124): self = .move(code == 123 ? -1 : 1)
+        case (_, 123): self = .move(-1, openSelection: flags.isEmpty)
+        case (_, 124): self = .move(1)
         case (_, 51): self = .backspace
         case (_, 53): self = .escape
         case (_, 36), (_, 76): self = .enter

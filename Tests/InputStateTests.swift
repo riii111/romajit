@@ -224,6 +224,20 @@ func checkKeymap() {
     }
 
     let word = "sakujo".reduce(InputState.idle) { $0.reduce(.character($1)).state }
+    let left = key(123, "", [])
+    precondition(word.reduce(left).effect == .commit("削除", passKey: true))
+    let clauses = "kanjiAPIkanji".reduce(InputState.idle) { $0.reduce(.character($1)).state }
+    let previous = clauses.reduce(left)
+    precondition(previous.effect == .present && previous.state.composition?.text == "感じAPI感じ")
+    precondition(previous.state.composition?.range == NSRange(location: 0, length: 2))
+    precondition(previous.state.reduce(left).effect == .present)
+    let cancelled = previous.state.reduce(.escape)
+    precondition(cancelled.effect == .mark && cancelled.state.composition?.text == "感じAPI感じ")
+    precondition(cancelled.state.composition?.selection == nil)
+    for shortcut in [key(123, "", .shift), key(124, "", []), key(11, "b", .control)] {
+        precondition(clauses.reduce(shortcut).effect == .commit("感じAPI感じ", passKey: true))
+    }
+
     let symbolKeys: [(InputKey, String)] = [
         (key(41, ";", .control), ","), (key(39, ":", .control), ","), (key(41, ":", [.control, .shift], ";"), ","),
         (key(38, "\u{a}", .control, "j"), "、"), (key(40, "\u{b}", .control, "k"), "、"),

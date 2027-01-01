@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
-// Modified 2027-01-01 by Romajit contributors
+// Modified 2027-01-01 and 2027-01-02 by Romajit contributors
 
 enum InputKey {
     enum CandidateKey { case space, arrow, shortcut }
@@ -9,7 +9,7 @@ enum InputKey {
     case digit
     case form(Composition.Form)
     case choose(CandidateKey, step: Int)
-    case move(Int)
+    case move(Int, openSelection: Bool = false)
     case page(Int)
     case backspace
     case escape
@@ -83,10 +83,17 @@ enum InputState {
             value.pendingOperandSpace = opening && source == .space && step == 1 && !value.hasSuffix
             return (.composing(value), .present)
 
-        case .move(let step):
-            guard value.selection != nil else { return finish() }
-            value.selection?.move(step)
-            return (.composing(value), .present)
+        case .move(let step, let openSelection):
+            var moved = value
+            if moved.selection == nil {
+                guard openSelection, moved.startSelection(space: false), moved.text == value.text else {
+                    return finish()
+                }
+            }
+            let from = moved.selection?.focus
+            moved.selection?.move(step)
+            guard value.selection != nil || moved.selection?.focus != from else { return finish() }
+            return (.composing(moved), .present)
 
         case .page(let direction):
             guard value.selection != nil else { return finish() }
