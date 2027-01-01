@@ -14,7 +14,7 @@ Appleシリコン搭載Mac向けのIMEです。
 
 ## 使ってみる
 
-macOS 14以降、Swift 6.1以降、Git、.NET SDK 11.0.101 が必要です。
+ビルドには[指定バージョンの.NET SDK](global.json)が必要です。
 
 ```sh
 git clone https://github.com/riii111/romajit.git
@@ -22,9 +22,9 @@ cd romajit
 ./build.sh
 ```
 
-1. 最後に表示される `Romajit.app` を `~/Library/Input Methods/` にコピーします。
-2. 「システム設定」→「キーボード」→「テキスト入力」→「編集…」→「＋」から「日本語」の Romajit を追加します。
-3. 入力メニューで **R** を選び、`kanji` → Space → Enter で「漢字」を確定します。
+1. 最後に表示される `Romajit.app` を `~/Library/Input Methods/` にコピーする。
+2. 「システム設定」→「キーボード」→「テキスト入力」→「編集…」→「＋」から「日本語」の Romajit を追加する。
+3. 入力メニューで **R** を選び、`kanji` → Space → Enter で「漢字」を確定する。
 
 [キー操作・注意点・元に戻す方法](docs/usage.md)
 
