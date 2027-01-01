@@ -7,6 +7,14 @@ struct Selection {
     private let clauses: [[String]]
     private var indices: [Int]
     private(set) var focus: Int
+    let isSymbol: Bool
+
+    init(beforeSymbol: String, options: [String]) {
+        clauses = [[beforeSymbol], options]
+        indices = [0, 0]
+        focus = 1
+        isSymbol = true
+    }
 
     init?(_ raw: String, preview: String, adjusted: String? = nil, kanaPrefix: String? = nil) {
         let input = kanaPrefix.map { String(preview.dropFirst($0.count)) } ?? raw
@@ -23,6 +31,7 @@ struct Selection {
         clauses = parts
         indices = Array(repeating: 0, count: parts.count)
         focus = last
+        isSymbol = false
     }
 
     var options: [String] { clauses[focus] }

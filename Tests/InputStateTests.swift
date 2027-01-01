@@ -3,6 +3,7 @@
 import AppKit
 
 func checkInputState() {
+    checkSymbols()
     let space = InputKey.choose(.space, step: 1)
     let down = InputKey.choose(.arrow, step: 1)
     func typed(_ text: String, from start: InputState = .idle) -> InputState {
@@ -50,6 +51,88 @@ func checkInputState() {
     precondition(typed("`abc 123kyouha").composition?.text == "kyouha")
     precondition(typed("3.").composition?.text == ".")
     precondition(typed("3 ").reduce(.character(".")).state.composition?.text == "。")
+}
+
+private func checkSymbols() {
+    let space = InputKey.choose(.space, step: 1)
+    let reverse = InputKey.choose(.space, step: -1)
+    let down = InputKey.choose(.arrow, step: 1)
+
+    func type(_ keys: String) -> (String, InputState) {
+        var state = InputState.idle
+        var inserted = ""
+        for key in keys {
+            let step = state.reduce(key == " " ? space : key.isNumber ? .digit : .character(key))
+            let pass: Bool
+            switch step.effect {
+            case .commit(let prior, let passKey):
+                inserted += prior
+                pass = passKey
+            case .pass: pass = true
+            default: pass = false
+            }
+            if pass { inserted.append(key) }
+            state = step.state
+        }
+        return (inserted, state)
+    }
+
+    for key in "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" {
+        let state = InputState.idle.reduce(.character(key)).state
+        let opened = state.reduce(down)
+        guard opened.effect == .present, let marked = opened.state.composition,
+              let choices = marked.selection?.options else { preconditionFailure(String(key)) }
+        precondition(choices.first == state.composition?.text && choices.contains(String(key)))
+        precondition(choices.count >= 2 && Set(choices).count == choices.count)
+        var current = opened.state
+        for option in choices {
+            precondition(current.composition?.text == option)
+            precondition(current.composition?.range == NSRange(location: 0, length: 1))
+            precondition(current.reduce(.enter).effect == .waitForRelease)
+            let next = current.reduce(space)
+            precondition(next.effect == .present && next.state.reduce(reverse).state.composition?.text == option)
+            current = next.state
+        }
+        precondition(current.composition?.text == choices.first)
+        let structural = "-+*#>|`".contains(key)
+        let first = state.reduce(structural ? reverse : space)
+        precondition(first.effect == .present)
+        if structural { precondition(state.reduce(space).effect == .commit(String(key), passKey: true)) }
+        for cancel in [InputKey.escape, .backspace] {
+            let restored = first.state.reduce(cancel)
+            precondition(restored.state.composition?.selection == nil && restored.state.composition?.text == choices.first)
+            precondition(restored.state.reduce(.backspace).state.composition == nil)
+        }
+    }
+
+    for (key, initial, next, half) in [("/", "・", "／", "/"), (".", "。", "．", "."),
+                                       (",", "、", "，", ","), ("[", "「", "【", "["), ("]", "」", "】", "]")] {
+        let state = type(key).1
+        precondition(state.composition?.text == initial)
+        let picked = state.reduce(space).state
+        precondition(picked.composition?.text == next && picked.reduce(space).state.composition?.text == half)
+        precondition(picked.reduce(.character("k")).effect == .commit(next, passKey: false))
+        precondition(picked.reduce(.digit).effect == .commit(next, passKey: true))
+    }
+
+    let tail = type("kyouha/").1.reduce(space)
+    precondition(tail.effect == .present && tail.state.composition?.text == "今日は／")
+    precondition(tail.state.composition?.range == NSRange(location: 3, length: 1))
+    let bracket = type("[kanji ]").1.reduce(space)
+    precondition(bracket.state.composition?.text == "「漢字】")
+    precondition(bracket.state.composition?.range == NSRange(location: 3, length: 1))
+
+    for keys in ["hello!", "Ktor/", "hello / world", "x / y", "foo[0]", "a/b", "a[0]", "x != y", "1 / 2",
+                 "x = a / b", "3 ./kanji", "a(b)", "https://example.com/a1kanji", "https://example.com/a?b=2",
+                 "https://example.com/", "http://localhost:8080/kanji",
+                 "/tmp/kanji", "/Users/test", "/help", "/1", "./src/main.swift", "../", "~/tmp", "1/2",
+                 "src/kanji", "//", "/*", "`x / y`", "`a 1 / kanji`", "- [ ]", "# ", "> ", "git /"] {
+        let (committed, state) = type(keys)
+        let remaining = state.composition?.text ?? ""
+        precondition(committed + remaining == keys, keys + " -> " + committed + remaining)
+        let end = state.reduce(space).effect
+        precondition(end == (remaining.isEmpty ? .pass : .commit(remaining, passKey: true)), keys)
+    }
 }
 
 func checkKeymap() {

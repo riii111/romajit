@@ -8,14 +8,13 @@ struct Composition {
     private var form: Form?
     private var formatted: String?
     private var editing: EditTail?
-    private static let japanese = Dictionary(uniqueKeysWithValues: zip(",.[]!?()~:;", "、。「」！？（）〜：；"))
     private var prefix = ""
     private var raw = ""
     private var suffix = ""
     private var word = ""
     private var adjusted: String?
     private var literal = false
-    enum Continuation { case none, list, checkbox, code }
+    enum Continuation { case none, list, checkbox, code, ascii, number, path }
     private var context: Continuation
     private var inCode: Bool {
         (context == .code) != (suffix.filter { $0 == "`" }.count % 2 == 1)
@@ -23,14 +22,18 @@ struct Composition {
 
     var afterSpace: Continuation {
         if inCode { return .code }
+        if isEmpty && afterDigit { return .number }
         if ["-", "*", "+"].contains(text) { return .list }
         if context == .list && text == "[" { return .checkbox }
+        if expression || ((!raw.isEmpty || context == .ascii) && !japanese) { return .ascii }
         return .none
     }
 
     var afterNumber: Continuation {
         if isEmpty { return context }
-        return inCode ? .code : .none
+        if inCode { return .code }
+        if literal || (suffix.contains("/") && !useJapaneseMarks) { return .path }
+        return .none
     }
 
     private var markdown: Bool {
@@ -44,6 +47,7 @@ struct Composition {
     init(afterDigit: Bool = false, context: Continuation = .none) {
         self.context = context
         self.afterDigit = afterDigit
+        literal = context == .path
     }
 
     var isEmpty: Bool { prefix.isEmpty && raw.isEmpty && suffix.isEmpty }
@@ -57,27 +61,38 @@ struct Composition {
         }
     }
 
+    private var expression: Bool {
+        guard prefix.isEmpty, form == nil, formatted == nil, selection == nil else { return false }
+        if context == .ascii && raw.count == 1 { return true }
+        guard let op = suffix.first else { return false }
+        if context == .number && raw.isEmpty { return "/+-*%=<>|&^".contains(op) }
+        return raw.count == 1 && "/[(=+*%&|^<>{}".contains(op)
+    }
+
     private var useJapaneseMarks: Bool {
-        if markdown { return false }
+        if markdown || expression { return false }
         if let form { return form == .hiragana || form == .katakana }
         if !raw.isEmpty { return japanese }
-        if literal || afterDigit { return false }
+        if literal || afterDigit || context == .ascii { return false }
+        if slash { return true }
         // A second mark can reveal a path or operator such as ~/ or !=.
         return !suffix.contains { "/@_=+*%&|^<>{}".contains($0) }
     }
 
+    private var slash: Bool { prefix.isEmpty && raw.isEmpty && suffix == "/" }
+
     var text: String {
+        if let selection, selection.isSymbol { return selection.text }
+        if expression { return raw + suffix }
         let value = body
         guard !prefix.isEmpty || !suffix.isEmpty else { return value }
         guard useJapaneseMarks else { return prefix + value + suffix }
-        func mapped(_ marks: String) -> String {
-            String(marks.map { Self.japanese[$0] ?? $0 })
-        }
-        return mapped(prefix) + value + mapped(suffix)
+        return String(prefix.map(Symbols.display)) + value + String(suffix.map(Symbols.display))
     }
 
     mutating func apply(_ target: Form) -> Bool {
         guard !raw.isEmpty, !literal else { return false }
+        if selection?.isSymbol == true { return false }
         if target == .latin {
             formatted = raw
         } else {
@@ -108,11 +123,31 @@ struct Composition {
     var range: NSRange {
         guard let selection else { return NSRange(location: text.utf16.count, length: 0) }
         var range = selection.range
-        range.location += prefix.utf16.count
+        if !selection.isSymbol { range.location += prefix.utf16.count }
         return range
     }
 
-    mutating func startSelection(space: Bool) -> Bool {
+    private func symbolSelection(plainSpace: Bool) -> Selection? {
+        guard hasSuffix, !literal, !afterDigit, context != .code,
+              let key = suffix.last ?? prefix.last, let options = Symbols.options(key) else { return nil }
+        let single = raw.isEmpty && prefix.count + suffix.count == 1
+        if single {
+            guard context != .ascii, !markdown || key == "`" else { return nil }
+            // Markdown consumes the space after a list, quote, heading or code delimiter.
+            if plainSpace && "-+*#>|`".contains(key) { return nil }
+        } else if !useJapaneseMarks {
+            return nil
+        }
+        return Selection(beforeSymbol: String(text.dropLast()), options: options)
+    }
+
+    mutating func startSelection(space: Bool, reverse: Bool = false) -> Bool {
+        guard !expression else { return false }
+        if let symbol = symbolSelection(plainSpace: space && !reverse) {
+            selection = symbol
+            return true
+        }
+        guard !raw.isEmpty else { return false }
         if let form {
             var copy = self
             guard form == .hiragana || form == .katakana || form == .halfKana,
@@ -132,6 +167,11 @@ struct Composition {
     // The caller inserts the completed segment and marks the new one in the same key event.
     mutating func append(_ ch: Character) -> String? {
         var completed: String?
+        if let selection, selection.isSymbol {
+            self = Composition()
+            _ = append(ch)
+            return selection.text
+        }
         if inCode && suffix.count < 128 {
             suffix.append(ch)
             return nil
@@ -149,7 +189,13 @@ struct Composition {
             return previous
         }
         let letter = ch.isLetter || (ch == "-" && !raw.isEmpty && suffix.isEmpty)
-        let boundary = letter && (selection != nil || form != nil || !suffix.isEmpty)
+        // The next letter disambiguates a leading slash as a path or command.
+        if letter && slash { literal = true }
+        if !letter, let selection {
+            formatted = selection.text
+            self.selection = nil
+        }
+        let boundary = letter && (selection != nil || formatted != nil || !suffix.isEmpty)
         if boundary || prefix.count + raw.count + suffix.count >= 128 {
             // A digit is delivered directly, so an operator may start a new segment.
             let keepASCII = !useJapaneseMarks && (literal || !suffix.isEmpty)
@@ -174,7 +220,7 @@ struct Composition {
     var hasSuffix: Bool { !suffix.isEmpty || (raw.isEmpty && !prefix.isEmpty) }
 
     mutating func prepareForDigit() {
-        if raw.isEmpty && suffix.isEmpty { afterDigit = true }
+        if raw.isEmpty && (suffix.isEmpty || slash) { afterDigit = true }
     }
 
     mutating func backspace() {
