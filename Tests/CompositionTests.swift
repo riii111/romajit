@@ -127,7 +127,8 @@ func checkComposition() {
         review.backspace()
         precondition(review.isEmpty)
     }
-    _ = input("gobyuu", "誤謬")
+    var gobyuu = input("gobyuu", "誤謬")
+    precondition(gobyuu.apply(.hiragana) && gobyuu.text == "ごびゅう")
     let reviewKeys = "CodexdePRworebyuusuru"
     precondition(Engine.candidates(reviewKeys, isReading: false)?.compactMap(\.first).joined() == "CodexでPRをレビューする")
     var mixedReview = input(reviewKeys, "CodexでPRをレビューする")
