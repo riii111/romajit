@@ -19,18 +19,34 @@ final class ChoicePanel: NSPanel {
               rect.height > 0 else { orderOut(nil); return }
         let bounds = screen.visibleFrame
         let first = state.index / Selection.pageSize * Selection.pageSize
+        let font = NSFont.systemFont(ofSize: 16)
+        let selectedFont = NSFont.boldSystemFont(ofSize: 16)
         let rows = state.options[first...].prefix(Selection.pageSize).enumerated().map { offset, value in
             let row = NSTextField(labelWithString: "  " + value + "  ")
-            row.font = .systemFont(ofSize: 16)
+            row.font = font
+            row.lineBreakMode = .byTruncatingTail
             if first + offset == state.index {
+                row.font = selectedFont
                 row.drawsBackground = true
                 row.backgroundColor = .selectedContentBackgroundColor
                 row.textColor = .selectedMenuItemTextColor
             }
             return row
         }
-        let width = min(bounds.width, max(112, rows.map { $0.intrinsicContentSize.width }.max() ?? 0) + 8)
-        let height = CGFloat(rows.count * 26 + 8)
+        let position = NSTextField(labelWithString: "\(state.index + 1) / \(state.options.count)")
+        let positionFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        position.font = positionFont
+        position.textColor = .secondaryLabelColor
+        position.alignment = .right
+        let candidateWidth = state.options.map {
+            ("  " + $0 + "  " as NSString).size(withAttributes: [.font: selectedFont]).width
+        }.max() ?? 0
+        let count = state.options.count
+        let positionWidth = ("\(count) / \(count)" as NSString).size(withAttributes: [.font: positionFont]).width
+        let width = min(bounds.width, max(112, candidateWidth, positionWidth) + 8)
+        let height = CGFloat(rows.count * 26 + 28)
+        // Reserve a full page for placement so the final page opens on the same side.
+        let placementHeight = CGFloat(min(state.options.count, Selection.pageSize) * 26 + 28)
         let x = max(bounds.minX, min(rect.minX, bounds.maxX - width))
         let y = rect.minY - height - 3
         let view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
@@ -38,8 +54,10 @@ final class ChoicePanel: NSPanel {
             row.frame = NSRect(x: 4, y: height - CGFloat((i + 1) * 26) - 4, width: width - 8, height: 24)
             view.addSubview(row)
         }
+        position.frame = NSRect(x: 4, y: 4, width: width - 8, height: 16)
+        view.addSubview(position)
         contentView = view
-        setFrame(NSRect(x: x, y: y >= bounds.minY ? y : min(rect.maxY + 3, bounds.maxY - height),
+        setFrame(NSRect(x: x, y: rect.minY - placementHeight - 3 >= bounds.minY ? y : min(rect.maxY + 3, bounds.maxY - height),
                         width: width, height: height), display: true)
         orderFrontRegardless()
     }
