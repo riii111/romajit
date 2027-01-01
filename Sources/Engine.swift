@@ -17,8 +17,9 @@ struct EditTail: Decodable {
 }
 
 enum Engine {
-    static func open(_ path: String) -> Bool {
-        offline_open(path) == 1
+    static func open(_ path: String, userPath: String? = nil) -> Bool {
+        let file = userPath ?? NSHomeDirectory() + "/Library/Application Support/Romajit/propernouns.txt"
+        return offline_open(path, file) == 1
     }
 
     static func convert(_ raw: String) -> String {
