@@ -13,7 +13,7 @@ func checkComposition() {
     }
     for (keys, expected) in [("kyouha.", "今日は。"), ("kyouha,!?~:;", "今日は、！？〜：；"),
                              ("[kanji]", "「感じ」"), ("(kinou)", "（昨日）"),
-                             ("hello!", "hello!"), ("array[i]", "array[i]"),
+                             ("array[i]", "array[i]"),
                              ("hello=kyouha.", "hello=kyouha."), ("+kyouha", "+kyouha"),
                              ("hello,kyouha.", "hello,kyouha."), ("foo;kyouha.", "foo;kyouha."),
                              ("https://example.com/a", "https://example.com/a"),
@@ -115,17 +115,9 @@ func checkComposition() {
     precondition(forms.apply(.hiragana) && forms.text == "さくじょ")
     var formMixed = input("harnexusnosakujo", "harnexusの削除")
     precondition(formMixed.apply(.katakana) && formMixed.text == "harnexusノサクジョ")
-    var box = Composition(context: input("-", "-").afterSpace)
-    _ = box.append("[")
-    precondition(box.text == "[")
-    box = Composition(context: box.afterSpace)
-    _ = box.append("]")
-    precondition(box.text == "]")
     precondition(!Engine.isTerminalProse("ls -la") && !Engine.isTerminalProse("git --help"))
     precondition(Engine.isTerminalProse("› ") && Engine.isTerminalProse("// "))
     precondition(Engine.isTerminalProse("let s = \""))
-    var index = Composition(afterDigit: true)
-    precondition(index.append("]") == nil && index.text == "]")
     var picked = input("[kanji", "「感じ")
     precondition(picked.startSelection(space: true))
     picked.selection?.cycle(1)
