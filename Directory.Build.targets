@@ -1,0 +1,6 @@
+<Project>
+  <!-- Candidate segmentation and prefix checks use internal APIs of the pinned engine. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Meltype.Engine'">
+    <InternalsVisibleTo Include="RomajitBridge" />
+  </ItemGroup>
+</Project>
