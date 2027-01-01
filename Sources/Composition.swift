@@ -5,7 +5,7 @@ import Foundation
 
 struct Composition {
     enum Form: Int32 { case hiragana = 6, katakana, halfKana, wideLatin, latin }
-    private var bodyState: SymbolRules.Body = .automatic("")
+    private var bodyState: SymbolRules.Body = .automatic
     private var symbolOverride: Character?
     private var editing: EditTail?
     private var prefix = ""
@@ -17,9 +17,9 @@ struct Composition {
     enum Continuation { case none, list, checkbox, code, ascii, number, path }
     private var context: Continuation
     private var rules: SymbolRules {
-        SymbolRules(prefix: prefix, raw: raw, suffix: suffix, body: bodyState,
+        SymbolRules(prefix: prefix, raw: raw, suffix: suffix, body: bodyState, automaticText: adjusted ?? word,
                     selectedText: selection?.text, context: context, literal: literal,
-                    afterDigit: afterDigit, selecting: selection != nil)
+                    afterDigit: afterDigit)
     }
     private var inCode: Bool { rules.inCode }
 
@@ -37,7 +37,7 @@ struct Composition {
     }
 
     var isEmpty: Bool { prefix.isEmpty && raw.isEmpty && suffix.isEmpty }
-    private var body: String { selection?.text ?? bodyState.text }
+    private var body: String { selection?.text ?? bodyState.text ?? adjusted ?? word }
     private var expression: Bool { rules.expression }
     private var useJapaneseMarks: Bool { rules.useJapaneseMarks }
     private var slash: Bool { rules.slash }
@@ -80,18 +80,13 @@ struct Composition {
         return true
     }
 
-    private mutating func clearForm() {
-        bodyState = .automatic(adjusted ?? word)
-    }
-
     private mutating func updateWord() {
-        clearForm()
         editing = nil
         adjusted = nil
         word = raw.isEmpty || literal ? raw : Engine.convert(raw)
         // Keep raw intact so the next letter can still turn the whole word into English.
         if !literal, raw.count >= 5, word == raw { adjusted = Engine.preview(raw) }
-        bodyState = .automatic(adjusted ?? word)
+        bodyState = .automatic
     }
 
     var range: NSRange {
@@ -144,9 +139,10 @@ struct Composition {
         }
 
         selection = nil
-        bodyState = .automatic(raw)
+        bodyState = .automatic
         literal = true
         word = raw
+        adjusted = nil
         suffix = " " + suffix + String(ch)
         return true
     }
@@ -154,9 +150,7 @@ struct Composition {
     // The caller inserts the completed segment and marks the new one in the same key event.
     mutating func append(_ ch: Character, afterOperandSpace: Bool = false) -> String? {
         var completed: String?
-        let decision = rules.appendDecision(ch, symbolSelected: selection?.isSymbol == true,
-                                            symbolOverride: symbolOverride != nil)
-        if case .finishSymbol = decision {
+        if symbolOverride != nil || selection?.isSymbol == true {
             let previous = text
             let keepASCII = literal || previous == "/"
             let continuesCode = (context == .code) != (previous.filter { $0 == "`" }.count % 2 == 1)
@@ -168,9 +162,7 @@ struct Composition {
         if afterOperandSpace && restoreSpace(before: ch) { return nil }
         let letter: Bool
         let finish: Bool
-        switch decision {
-        case .finishSymbol:
-            preconditionFailure("Symbol boundary was already handled")
+        switch rules.appendDecision(ch) {
         case .code:
             suffix.append(ch)
             return nil
@@ -225,12 +217,11 @@ struct Composition {
             suffix.removeLast()
         } else if !raw.isEmpty {
             if !literal && editing == nil { editing = Engine.editTail(raw, adjusted: adjusted != nil) }
-            clearForm()
+            bodyState = .automatic
             if let unit = editing?.units.popLast(), let tail = editing, unit.length > 0, unit.length <= raw.count {
                 raw.removeLast(unit.length)
                 adjusted = nil
                 word = tail.prefix + tail.reading
-                bodyState = .automatic(word)
                 if tail.units.isEmpty { editing = nil }
             } else {
                 raw.removeLast()

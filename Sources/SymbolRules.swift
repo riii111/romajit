@@ -4,13 +4,14 @@
 
 struct SymbolRules {
     enum Body {
-        case automatic(String)
+        case automatic
         case formatted(Composition.Form, String)
         case selected(String, form: Composition.Form?)
 
-        var text: String {
+        var text: String? {
             switch self {
-            case .automatic(let text), .formatted(_, let text), .selected(let text, _): return text
+            case .automatic: return nil
+            case .formatted(_, let text), .selected(let text, _): return text
             }
         }
 
@@ -27,11 +28,11 @@ struct SymbolRules {
     let raw: String
     let suffix: String
     let body: Body
+    let automaticText: String
     let selectedText: String?
     let context: Composition.Continuation
     let literal: Bool
     let afterDigit: Bool
-    let selecting: Bool
 
     var inCode: Bool {
         (context == .code) != (suffix.filter { $0 == "`" }.count % 2 == 1)
@@ -44,7 +45,7 @@ struct SymbolRules {
     }
 
     var japanese: Bool {
-        (selectedText ?? body.text).unicodeScalars.contains { scalar in
+        (selectedText ?? body.text ?? automaticText).unicodeScalars.contains { scalar in
             switch scalar.value {
             case 0x3040...0x30ff, 0x3400...0x9fff, 0x20000...0x323af: return true
             default: return false
@@ -53,7 +54,7 @@ struct SymbolRules {
     }
 
     var expression: Bool {
-        guard prefix.isEmpty, case .automatic = body, !selecting else { return false }
+        guard prefix.isEmpty, case .automatic = body, selectedText == nil else { return false }
         if context == .ascii && raw.count == 1 { return true }
         guard let op = suffix.first else { return false }
         if context == .number && raw.isEmpty { return "/+-*%=<>|&^".contains(op) }
@@ -108,15 +109,13 @@ struct SymbolRules {
     }
 
     enum AppendDecision {
-        case finishSymbol
         case code
         case combinePrefix
         case finishCodeBoundary
         case append(letter: Bool, startsPath: Bool, finish: Bool)
     }
 
-    func appendDecision(_ ch: Character, symbolSelected: Bool, symbolOverride: Bool) -> AppendDecision {
-        if symbolOverride || symbolSelected { return .finishSymbol }
+    func appendDecision(_ ch: Character) -> AppendDecision {
         if inCode && suffix.count < 128 { return .code }
         if raw.isEmpty && prefix.isEmpty && ((suffix == "!" && ch == "[") || (suffix == "~" && ch == "~")) {
             return .combinePrefix
@@ -127,7 +126,7 @@ struct SymbolRules {
         let letter = ch.isLetter || (ch == "-" && !raw.isEmpty && suffix.isEmpty)
         let hasExplicitBody: Bool
         if case .automatic = body { hasExplicitBody = false } else { hasExplicitBody = true }
-        let boundary = letter && (selecting || hasExplicitBody || !suffix.isEmpty)
+        let boundary = letter && (selectedText != nil || hasExplicitBody || !suffix.isEmpty)
         return .append(letter: letter, startsPath: letter && slash,
                        finish: boundary || prefix.count + raw.count + suffix.count >= 128)
     }
