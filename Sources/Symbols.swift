@@ -8,7 +8,8 @@ enum Symbols {
 
     static func format(_ key: Character, as form: Composition.Form) -> Character? {
         guard let ascii = key.asciiValue, (33...126).contains(ascii), !key.isLetter, !key.isNumber,
-              let wide = UnicodeScalar(0xFEE0 + Int(ascii)) else { return nil }
+            let wide = UnicodeScalar(0xFEE0 + Int(ascii))
+        else { return nil }
         switch form {
         case .hiragana, .katakana: return japanese[key] ?? Character(wide)
         case .halfKana: return halfKana[key] ?? key

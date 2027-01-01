@@ -10,8 +10,14 @@ extension InputKey {
 
         if flags == .control || flags == [.control, .shift] {
             let letter = event.charactersIgnoringModifiers?.lowercased()
-            if letter == ";" || letter == ":" { self = .form(.latin); return }
-            guard flags == .control else { self = .other; return }
+            if letter == ";" || letter == ":" {
+                self = .form(.latin)
+                return
+            }
+            guard flags == .control else {
+                self = .other
+                return
+            }
 
             switch letter {
             case "j": self = .form(.hiragana)
@@ -29,7 +35,10 @@ extension InputKey {
             return
         }
 
-        guard flags.isEmpty || flags == .shift else { self = .other; return }
+        guard flags.isEmpty || flags == .shift else {
+            self = .other
+            return
+        }
 
         switch (flags, code) {
         case ([], 97): self = .form(.hiragana)
@@ -46,7 +55,8 @@ extension InputKey {
         case (_, 36), (_, 76): self = .enter
         default:
             guard let text = event.characters, text.utf8.count == 1, let ch = text.first,
-                  let ascii = ch.asciiValue, (33...126).contains(ascii) else {
+                let ascii = ch.asciiValue, (33...126).contains(ascii)
+            else {
                 self = .other
                 return
             }

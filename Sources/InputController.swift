@@ -15,7 +15,7 @@ final class RomajitInputController: IMKInputController {
 
     private static let terminals: Set<String> = [
         "com.superlogical.rex", "com.apple.Terminal", "com.googlecode.iterm2", "com.github.wez.wezterm",
-        "org.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.warp.Warp-Stable"
+        "org.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.warp.Warp-Stable",
     ]
 
     override func recognizedEvents(_ sender: Any!) -> Int {
@@ -23,7 +23,10 @@ final class RomajitInputController: IMKInputController {
     }
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
-        guard let client = sender as? IMKTextInput else { reset(); return false }
+        guard let client = sender as? IMKTextInput else {
+            reset()
+            return false
+        }
         guard stillAllowed(client, at: session.revision) else { return false }
         guard event.type == .keyDown else { return false }
         if owner !== sender as AnyObject { reset() }
@@ -37,7 +40,8 @@ final class RomajitInputController: IMKInputController {
         let version = session.beginEvent()
         let key = InputKey(event)
         if case .character = key, session.state.composition == nil,
-           let app = client.bundleIdentifier(), Self.terminals.contains(app) {
+            let app = client.bundleIdentifier(), Self.terminals.contains(app)
+        {
             guard terminalProse(client), allowed(client), version == session.revision else {
                 if version == session.revision { reset() }
                 return false
@@ -86,8 +90,14 @@ final class RomajitInputController: IMKInputController {
         }
 
         let timer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            guard !IsSecureEventInputEnabled(), self.owner != nil else { self.reset(); return }
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            guard !IsSecureEventInputEnabled(), self.owner != nil else {
+                self.reset()
+                return
+            }
             if !CGEventSource.keyState(.combinedSessionState, key: code) {
                 self.finishConfirmation(timer)
             }
@@ -105,7 +115,10 @@ final class RomajitInputController: IMKInputController {
     private func finishConfirmation(_ timer: Timer) -> Bool {
         timer.invalidate()
         guard let pending = confirmation, pending.timer === timer else { return false }
-        guard let client = owner as? IMKTextInput else { reset(); return false }
+        guard let client = owner as? IMKTextInput else {
+            reset()
+            return false
+        }
         guard stillAllowed(client, at: session.revision) else { return false }
 
         let range = client.markedRange()
@@ -120,7 +133,8 @@ final class RomajitInputController: IMKInputController {
     private func present(_ client: IMKTextInput) -> Bool {
         let version = session.revision
         guard let composition = session.state.composition, let selection = composition.selection,
-              stillAllowed(client, at: version) else { return false }
+            stillAllowed(client, at: version)
+        else { return false }
 
         let range = composition.range
         let marked = NSMutableAttributedString(string: composition.text)
@@ -133,7 +147,10 @@ final class RomajitInputController: IMKInputController {
         _ = client.attributes(forCharacterIndex: range.location, lineHeightRectangle: &rect)
         guard stillAllowed(client, at: version) else { return true }
 
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { reset(); return true }
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            reset()
+            return true
+        }
         if panel == nil { panel = ChoicePanel() }
         panel?.show(selection, at: rect)
         panelWatch?.invalidate()
@@ -141,11 +158,15 @@ final class RomajitInputController: IMKInputController {
         // A focus change can enable secure input without sending another key to the IME.
         if panel?.isVisible == true {
             panelWatch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
-                guard let self else { timer.invalidate(); return }
+                guard let self else {
+                    timer.invalidate()
+                    return
+                }
                 if IsSecureEventInputEnabled() || self.owner == nil
                     || NSWorkspace.shared.frontmostApplication?.processIdentifier != pid
                     || self.panel?.isOnActiveSpace != true
-                    || (AXIsProcessTrusted() && Self.focusedFieldIsSecure(pid) != false) {
+                    || (AXIsProcessTrusted() && Self.focusedFieldIsSecure(pid) != false)
+                {
                     self.reset()
                 }
             }
@@ -168,18 +189,26 @@ final class RomajitInputController: IMKInputController {
         dismiss()
     }
 
-    private func commit(_ text: String, to client: IMKTextInput, then next: InputState,
-                        passKey: Bool) -> InputSession.Delivery {
+    private func commit(
+        _ text: String, to client: IMKTextInput, then next: InputState,
+        passKey: Bool
+    ) -> InputSession.Delivery {
         reset()
         owner = client as AnyObject
-        return session.commit(text, next: next, passKey: passKey, insert: { value in
-            client.insertText(NSAttributedString(string: value), replacementRange: current)
-        }, permitted: { allowed(client) }, mark: { mark($0, in: client) })
+        return session.commit(
+            text, next: next, passKey: passKey,
+            insert: { value in
+                client.insertText(NSAttributedString(string: value), replacementRange: current)
+            }, permitted: { allowed(client) }, mark: { mark($0, in: client) })
     }
 
     override func commitComposition(_ sender: Any!) {
         guard owner === sender as AnyObject, let client = sender as? IMKTextInput,
-              let composition = session.state.composition else { reset(); return }
+            let composition = session.state.composition
+        else {
+            reset()
+            return
+        }
         _ = commit(composition.text, to: client, then: .idle, passKey: false)
     }
 
@@ -188,7 +217,9 @@ final class RomajitInputController: IMKInputController {
         guard cursor.location != NSNotFound, cursor.location > 0, cursor.length == 0 else { return false }
         let count = min(cursor.location, 256)
         let range = NSRange(location: cursor.location - count, length: count)
-        guard let value = client.attributedSubstring(from: range)?.string, value.utf16.count == count else { return false }
+        guard let value = client.attributedSubstring(from: range)?.string, value.utf16.count == count else {
+            return false
+        }
         let line = value.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).last ?? ""
         // A partial command could look like a chat prompt.
         guard line.utf16.count < count || count == cursor.location else { return false }
@@ -197,9 +228,10 @@ final class RomajitInputController: IMKInputController {
 
     private func allowed(_ client: IMKTextInput) -> Bool {
         guard !IsSecureEventInputEnabled(), let app = client.bundleIdentifier(),
-              !app.isEmpty, app != "com.apple.loginwindow", app != "com.apple.SecurityAgent",
-              let front = NSWorkspace.shared.frontmostApplication,
-              app == front.bundleIdentifier else { return false }
+            !app.isEmpty, app != "com.apple.loginwindow", app != "com.apple.SecurityAgent",
+            let front = NSWorkspace.shared.frontmostApplication,
+            app == front.bundleIdentifier
+        else { return false }
         // Never request Accessibility privileges. Use the upstream check when already trusted.
         return !AXIsProcessTrusted() || Self.focusedFieldIsSecure(front.processIdentifier) == false
     }
@@ -210,7 +242,8 @@ final class RomajitInputController: IMKInputController {
         AXUIElementSetMessagingTimeout(application, 0.02)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            let value, CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
         let field = value as! AXUIElement
         AXUIElementSetMessagingTimeout(field, 0.02)
         var subrole: CFTypeRef?
@@ -221,7 +254,8 @@ final class RomajitInputController: IMKInputController {
         guard result == .noValue || result == .attributeUnsupported else { return nil }
         var role: CFTypeRef?
         guard AXUIElementCopyAttributeValue(field, kAXRoleAttribute as CFString, &role) == .success,
-              let role = role as? String else { return nil }
+            let role = role as? String
+        else { return nil }
         return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) ? false : nil
     }
 
