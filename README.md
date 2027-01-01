@@ -2,11 +2,14 @@
 
 **Switch languages. Keep typing.**
 
-日本語もEnglishも、そのまま打てる。Appleシリコン搭載Mac向けのIMEです。
+日本語もEnglishもそのまま打てる。
+Appleシリコン搭載Mac向けのIMEです。
 
 `KtordeAPIwojissousuru` → **KtorでAPIを実装する**
 
-変換はすべてローカル。入力の学習・履歴保存・外部送信は行いません。
+変換はすべてローカル。
+入力の学習・履歴保存・外部送信は行いません。
+
 伏せ字の欄でも候補が見えることがあるため、**パスワードは自動入力かABCで**。
 
 ## 使ってみる
