@@ -11,6 +11,7 @@ if CommandLine.arguments.contains("--check") {
     checkMixedText()
     checkInputState()
     checkKeymap()
+    checkReentrantCommit()
     exit(0)
 }
 guard let id = Bundle.main.bundleIdentifier,

@@ -7,9 +7,7 @@ import InputMethodKit
 @objc(RomajitInputController)
 final class RomajitInputController: IMKInputController {
     private weak var owner: AnyObject?
-    private var state = InputState.idle
-    // InputMethodKit can call back synchronously, even for the same client.
-    private var revision: UInt = 0
+    private let session = InputSession()
     private var confirmation: (timer: Timer, range: NSRange)?
     private var panel: ChoicePanel?
     private var panelWatch: Timer?
@@ -63,9 +61,9 @@ final class RomajitInputController: IMKInputController {
     }
 
     private func stillAllowed(_ client: IMKTextInput, at version: UInt) -> Bool {
-        guard revision == version else { return false }
+        guard session.revision == version else { return false }
         let permitted = allowed(client)
-        guard revision == version else { return false }
+        guard session.revision == version else { return false }
         if !permitted { reset() }
         return permitted
     }
@@ -76,58 +74,54 @@ final class RomajitInputController: IMKInputController {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let client = sender as? IMKTextInput else { reset(); return false }
-        guard stillAllowed(client, at: revision) else { return false }
+        guard stillAllowed(client, at: session.revision) else { return false }
         guard event.type == .keyDown else { return false }
         if owner !== sender as AnyObject { reset() }
 
         if let pending = confirmation {
             if event.keyCode == 36 || event.keyCode == 76 { return true }
             finishConfirmation(pending.timer)
-            guard owner == nil, stillAllowed(client, at: revision) else { return false }
+            guard owner == nil, stillAllowed(client, at: session.revision) else { return false }
         }
 
         owner = sender as AnyObject
-        revision &+= 1
-        let version = revision
+        let version = session.beginEvent()
         let key = InputKey(event)
-        if case .character = key, state.composition == nil,
+        if case .character = key, session.state.composition == nil,
            let app = client.bundleIdentifier(), Self.terminals.contains(app) {
-            guard terminalProse(client), allowed(client), version == revision else {
-                if version == revision { reset() }
+            guard terminalProse(client), allowed(client), version == session.revision else {
+                if version == session.revision { reset() }
                 return false
             }
         }
 
-        guard version == revision else { return false }
-        return apply(state.reduce(key), to: client, code: event.keyCode)
+        guard version == session.revision else { return false }
+        return apply(session.state.reduce(key), to: client, code: event.keyCode)
     }
 
     private func apply(_ step: InputState.Transition, to client: IMKTextInput, code: UInt16) -> Bool {
         switch step.effect {
         case .pass:
-            state = step.state
+            session.state = step.state
             return false
         case .consume:
             return true
         case .mark:
             dismiss()
-            state = step.state
-            return mark(client)
+            session.state = step.state
+            mark(step.state.composition?.text ?? "", in: client)
+            return true
         case .present:
-            state = step.state
+            session.state = step.state
             return present(client)
         case .commit(let text, let passKey):
             commit(text, to: client, then: step.state)
             return !passKey
         case .commitThenMark(let previous):
-            // insertText may synchronously commit or change the input client.
-            let version = revision
             dismiss()
-            state = .idle
-            client.insertText(NSAttributedString(string: previous), replacementRange: current)
-            guard stillAllowed(client, at: version) else { return false }
-            state = step.state
-            return mark(client)
+            return session.commitThenMark(previous, next: step.state, insert: { text in
+                client.insertText(NSAttributedString(string: text), replacementRange: current)
+            }, permitted: { allowed(client) }, mark: { mark($0, in: client) })
         case .waitForRelease:
             return waitForRelease(code, client: client)
         }
@@ -140,9 +134,9 @@ final class RomajitInputController: IMKInputController {
             return true
         }
 
-        let version = revision
+        let version = session.revision
         let marked = client.markedRange()
-        guard version == revision, let composition = state.composition else { return true }
+        guard version == session.revision, let composition = session.state.composition else { return true }
         guard marked.location != NSNotFound, marked.length == composition.text.utf16.count else {
             commitComposition(client)
             return true
@@ -159,17 +153,16 @@ final class RomajitInputController: IMKInputController {
         return true
     }
 
-    private func mark(_ client: IMKTextInput) -> Bool {
-        let shown = state.composition?.text ?? ""
-        client.setMarkedText(NSAttributedString(string: shown), selectionRange: NSRange(location: shown.utf16.count, length: 0), replacementRange: current)
-        return true
+    private func mark(_ shown: String, in client: IMKTextInput) {
+        let cursor = NSRange(location: shown.utf16.count, length: 0)
+        client.setMarkedText(NSAttributedString(string: shown), selectionRange: cursor, replacementRange: current)
     }
 
     private func finishConfirmation(_ timer: Timer) {
         timer.invalidate()
         guard let pending = confirmation, pending.timer === timer else { return }
         guard let client = owner as? IMKTextInput else { reset(); return }
-        guard stillAllowed(client, at: revision) else { return }
+        guard stillAllowed(client, at: session.revision) else { return }
 
         let range = client.markedRange()
         guard confirmation?.timer === timer else { return }
@@ -178,8 +171,8 @@ final class RomajitInputController: IMKInputController {
     }
 
     private func present(_ client: IMKTextInput) -> Bool {
-        let version = revision
-        guard let composition = state.composition, let selection = composition.selection,
+        let version = session.revision
+        guard let composition = session.state.composition, let selection = composition.selection,
               stillAllowed(client, at: version) else { return false }
 
         let range = composition.range
@@ -221,9 +214,8 @@ final class RomajitInputController: IMKInputController {
     }
 
     private func reset() {
-        revision &+= 1
+        session.reset()
         owner = nil
-        state = .idle
         confirmation?.timer.invalidate()
         confirmation = nil
         dismiss()
@@ -231,20 +223,20 @@ final class RomajitInputController: IMKInputController {
 
     private func commit(_ text: String, to client: IMKTextInput, then next: InputState) {
         reset()
-        let version = revision
+        let version = session.revision
         guard !text.isEmpty, stillAllowed(client, at: version) else { return }
         client.insertText(NSAttributedString(string: text), replacementRange: current)
 
         // Do not restore a Markdown or digit context across a synchronous focus change.
-        if case .following = next, version == revision {
+        if case .following = next, version == session.revision {
             owner = client as AnyObject
-            state = next
+            session.state = next
         }
     }
 
     override func commitComposition(_ sender: Any!) {
         guard owner === sender as AnyObject, let client = sender as? IMKTextInput,
-              let composition = state.composition else { reset(); return }
+              let composition = session.state.composition else { reset(); return }
         commit(composition.text, to: client, then: .idle)
     }
 

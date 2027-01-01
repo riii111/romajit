@@ -87,3 +87,39 @@ func checkKeymap() {
         precondition(word.reduce(.character(".")).state.reduce(enter).effect == .waitForRelease)
     }
 }
+
+func checkReentrantCommit() {
+    let before = "kyouha.".reduce(InputState.idle) { $0.reduce(.character($1)).state }
+    let step = before.reduce(.character("k"))
+    guard case .commitThenMark(let previous) = step.effect else { preconditionFailure() }
+
+    enum Callback { case uninterrupted, changedField, nestedKey, secure, changedDuringCheck }
+    for callback in [Callback.uninterrupted, .changedField, .nestedKey, .secure, .changedDuringCheck] {
+        let session = InputSession()
+        session.state = before
+        var inserted = ""
+        var marked = ""
+        let consumed = session.commitThenMark(previous, next: step.state, insert: { text in
+            precondition(session.state.composition == nil)
+            inserted += text
+            if callback == .changedField { session.reset() }
+            if callback == .nestedKey {
+                _ = session.beginEvent()
+                session.state = session.state.reduce(.character("x")).state
+            }
+        }, permitted: {
+            if callback == .changedDuringCheck { session.reset() }
+            return callback != .secure
+        }, mark: { marked += $0 })
+
+        precondition(consumed && inserted == "今日は。")
+        switch callback {
+        case .uninterrupted:
+            precondition(marked == "k" && session.state.composition?.text == "k")
+        case .nestedKey:
+            precondition(marked.isEmpty && session.state.composition?.text == "x")
+        case .changedField, .secure, .changedDuringCheck:
+            precondition(marked.isEmpty && session.state.composition == nil)
+        }
+    }
+}
