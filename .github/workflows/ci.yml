@@ -27,14 +27,26 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           global-json-file: global.json
+      - run: ./build.sh
+
+  swift-format:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Install SwiftFormat
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/swiftformat.zip" https://github.com/swiftformat/SwiftFormat/releases/download/0.62.1/swiftformat.zip
-          echo "7cb1cb1fae04932047c7015441c543848e8e60e1572d808d080e0a1f1661114a  $RUNNER_TEMP/swiftformat.zip" | shasum -a 256 -c
+          curl -fsSL -o "$RUNNER_TEMP/swiftformat.zip" https://github.com/swiftformat/SwiftFormat/releases/download/0.62.1/swiftformat_linux.zip
+          echo "61ff55f3581e2144a4ad114831167102c38be853df75c1477d20b40a8e8120aa  $RUNNER_TEMP/swiftformat.zip" | sha256sum -c
           unzip -o "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP/swiftformat"
-          echo "$RUNNER_TEMP/swiftformat" >> "$GITHUB_PATH"
       - name: Check Swift formatting
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-        run: ./scripts/format-swift.sh --lint
-      - run: ./build.sh
+        run: |
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/workspace:ro" \
+            --volume "$RUNNER_TEMP/swiftformat/swiftformat_linux:/usr/local/bin/swiftformat:ro" \
+            --workdir /workspace \
+            swift:6.2.4@sha256:0e836aaf851bb2cc02b6176e8f5fe4c46e0a2cc3271b8f09a917389e05bbd859 \
+            ./scripts/format-swift.sh --lint
