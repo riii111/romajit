@@ -23,8 +23,9 @@ struct Selection {
         guard var parts = Engine.candidates(input, isReading: kanaPrefix != nil) else { return nil }
         if let kanaPrefix, !kanaPrefix.isEmpty { parts.insert([kanaPrefix], at: 0) }
         guard parts.allSatisfy({ !$0.isEmpty && !$0.contains("") }),
-              parts.map({ $0[0] }).joined() == preview,
-              let last = parts.lastIndex(where: { $0.count > 1 }) else { return nil }
+            parts.map({ $0[0] }).joined() == preview,
+            let last = parts.lastIndex(where: { $0.count > 1 })
+        else { return nil }
         if let adjusted {
             // A whole-word correction has no reliable mapping to individual clause boundaries.
             guard parts.count == 1, preview == raw else { return nil }

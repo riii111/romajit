@@ -16,7 +16,11 @@ final class ChoicePanel: NSPanel {
 
     func show(_ state: Selection, at rect: NSRect) {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: rect.minX, y: rect.midY)) }),
-              rect.height > 0 else { orderOut(nil); return }
+            rect.height > 0
+        else {
+            orderOut(nil)
+            return
+        }
         let bounds = screen.visibleFrame
         let first = state.index / Selection.pageSize * Selection.pageSize
         let font = NSFont.systemFont(ofSize: 16)
@@ -41,10 +45,11 @@ final class ChoicePanel: NSPanel {
         let measuringRow = NSTextField(labelWithString: "")
         measuringRow.font = selectedFont
         measuringRow.drawsBackground = true
-        let candidateWidth = state.options.map { value in
-            measuringRow.stringValue = "  " + value + "  "
-            return measuringRow.intrinsicContentSize.width
-        }.max() ?? 0
+        let candidateWidth =
+            state.options.map { value in
+                measuringRow.stringValue = "  " + value + "  "
+                return measuringRow.intrinsicContentSize.width
+            }.max() ?? 0
         let count = state.options.count
         let positionWidth = ("\(count) / \(count)" as NSString).size(withAttributes: [.font: positionFont]).width
         let width = min(bounds.width, max(112, candidateWidth, positionWidth) + 8)
@@ -61,8 +66,10 @@ final class ChoicePanel: NSPanel {
         position.frame = NSRect(x: 4, y: 4, width: width - 8, height: 16)
         view.addSubview(position)
         contentView = view
-        setFrame(NSRect(x: x, y: rect.minY - placementHeight - 3 >= bounds.minY ? y : min(rect.maxY + 3, bounds.maxY - height),
-                        width: width, height: height), display: true)
+        setFrame(
+            NSRect(
+                x: x, y: rect.minY - placementHeight - 3 >= bounds.minY ? y : min(rect.maxY + 3, bounds.maxY - height),
+                width: width, height: height), display: true)
         orderFrontRegardless()
     }
 }

@@ -15,8 +15,10 @@ final class InputSession {
         state = .idle
     }
 
-    func commit(_ text: String, next: InputState, passKey: Bool, insert: (String) -> Void,
-                permitted: () -> Bool, mark: (String) -> Void) -> Delivery {
+    func commit(
+        _ text: String, next: InputState, passKey: Bool, insert: (String) -> Void,
+        permitted: () -> Bool, mark: (String) -> Void
+    ) -> Delivery {
         let version = revision
         state = .idle
         guard permitted(), revision == version else { return .interrupted }
