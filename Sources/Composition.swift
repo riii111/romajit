@@ -3,25 +3,6 @@
 // Modified 2027-01-01 by Romajit contributors
 import Foundation
 
-private struct EditTail: Decodable {
-    struct Unit: Decodable {
-        let length: Int
-        let text: String
-    }
-    let prefix: String
-    let japanese: Bool
-    var units: [Unit]
-
-    var reading: String { units.map(\.text).joined() }
-
-    static func load(_ raw: String, adjusted: Bool) -> Self? {
-        guard let pointer = offline_edit_tail(raw, adjusted ? 1 : 0) else { return nil }
-        defer { offline_free(pointer) }
-        let decoder = JSONDecoder()
-        return try? decoder.decode(Self.self, from: Data(bytes: pointer, count: strlen(pointer)))
-    }
-}
-
 struct Composition {
     enum Form: Int32 { case hiragana = 6, katakana, halfKana, wideLatin, latin }
     private var form: Form?
@@ -47,7 +28,10 @@ struct Composition {
         return .none
     }
 
-    var afterNumber: Continuation { inCode ? .code : .none }
+    var afterNumber: Continuation {
+        if isEmpty { return context }
+        return inCode ? .code : .none
+    }
 
     private var markdown: Bool {
         context == .code || suffix.contains("`") || prefix == "[[" || prefix == "![" ||
@@ -98,9 +82,8 @@ struct Composition {
             formatted = raw
         } else {
             let tail = target != .wideLatin && editing?.japanese == true ? editing : nil
-            guard let output = offline_form(tail?.reading ?? raw, target.rawValue, tail == nil ? 0 : 1) else { return false }
-            defer { offline_free(output) }
-            formatted = (tail?.prefix ?? "") + String(cString: output)
+            guard let output = Engine.format(tail?.reading ?? raw, as: target, isReading: tail != nil) else { return false }
+            formatted = (tail?.prefix ?? "") + output
         }
         selection = nil
         form = target
@@ -116,11 +99,10 @@ struct Composition {
         clearForm()
         editing = nil
         adjusted = nil
-        word = raw.isEmpty || literal ? raw : convert(raw)
+        word = raw.isEmpty || literal ? raw : Engine.convert(raw)
         // Keep raw intact so the next letter can still turn the whole word into English.
-        guard !literal, raw.count >= 5, word == raw, let display = offline_preview(raw) else { return }
-        defer { offline_free(display) }
-        adjusted = String(cString: display)
+        guard !literal, raw.count >= 5, word == raw else { return }
+        adjusted = Engine.preview(raw)
     }
 
     var range: NSRange {
@@ -199,7 +181,7 @@ struct Composition {
         if !suffix.isEmpty {
             suffix.removeLast()
         } else if !raw.isEmpty {
-            if !literal && editing == nil { editing = EditTail.load(raw, adjusted: adjusted != nil) }
+            if !literal && editing == nil { editing = Engine.editTail(raw, adjusted: adjusted != nil) }
             clearForm()
             if let unit = editing?.units.popLast(), let tail = editing, unit.length > 0, unit.length <= raw.count {
                 raw.removeLast(unit.length)

@@ -73,7 +73,7 @@ func checkComposition() {
         var english = Composition()
         for (index, ch) in key.enumerated() {
             _ = english.append(ch)
-            precondition(english.text == convert(String(key.prefix(index + 1))))
+            precondition(english.text == Engine.convert(String(key.prefix(index + 1))))
         }
         precondition(english.text == key)
         for removed in 1...key.count {
@@ -121,9 +121,9 @@ func checkComposition() {
     box = Composition(context: box.afterSpace)
     _ = box.append("]")
     precondition(box.text == "]")
-    precondition(offline_terminal_prose("ls -la") == 0 && offline_terminal_prose("git --help") == 0)
-    precondition(offline_terminal_prose("› ") == 1 && offline_terminal_prose("// ") == 1)
-    precondition(offline_terminal_prose("let s = \"") == 1)
+    precondition(!Engine.isTerminalProse("ls -la") && !Engine.isTerminalProse("git --help"))
+    precondition(Engine.isTerminalProse("› ") && Engine.isTerminalProse("// "))
+    precondition(Engine.isTerminalProse("let s = \""))
     var index = Composition(afterDigit: true)
     precondition(index.append("]") == nil && index.text == "]")
     var picked = input("[kanji", "「感じ")
@@ -136,9 +136,9 @@ func checkComposition() {
 }
 
 func checkCandidates() {
-    guard var single = Selection("kanji", preview: convert("kanji")),
-          single.choice == "感じ", var yesterday = Selection("kinou", preview: convert("kinou")), yesterday.text == "昨日", Selection("hello", preview: convert("hello")) == nil,
-          var mixed = Selection("kyouhaharnexusnokanji", preview: convert("kyouhaharnexusnokanji")) else { exit(2) }
+    guard var single = Selection("kanji", preview: Engine.convert("kanji")),
+          single.choice == "感じ", var yesterday = Selection("kinou", preview: Engine.convert("kinou")), yesterday.text == "昨日", Selection("hello", preview: Engine.convert("hello")) == nil,
+          var mixed = Selection("kyouhaharnexusnokanji", preview: Engine.convert("kyouhaharnexusnokanji")) else { exit(2) }
     yesterday.cycle(1)
     guard yesterday.text == "機能" else { exit(7) }
     single.cycle(1)
@@ -173,7 +173,7 @@ func checkMixedText() {
         ("task-dispatchwoyomu", "task-dispatchを読む")
     ]
     for (input, expectedPrefix) in samples {
-        let result = convert(input)
+        let result = Engine.convert(input)
         precondition(result.hasPrefix(expectedPrefix), input)
         print(result)
     }
