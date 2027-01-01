@@ -69,9 +69,11 @@ enum InputState {
             return (.composing(value), .mark)
 
         case .choose(let source, let step):
-            guard !value.isEmpty else { return (.idle, .pass) }
+            guard !value.isEmpty else {
+                return source == .space ? (.following(value.afterSpace, afterDigit: false), .pass) : (.idle, .pass)
+            }
             let opening = value.selection == nil
-            if opening && !value.startSelection(space: source == .space) {
+            if opening && !value.startSelection(space: source == .space, reverse: step < 0) {
                 guard source == .space else { return finish() }
                 return finish(.following(value.afterSpace, afterDigit: false))
             }
@@ -93,7 +95,7 @@ enum InputState {
             if case .escape = key {
                 guard value.selection != nil else { return (.idle, .mark) }
                 value.selection = nil
-            } else if value.selection != nil && !value.hasSuffix {
+            } else if let selection = value.selection, selection.isSymbol || !value.hasSuffix {
                 value.selection = nil
             } else {
                 value.backspace()
